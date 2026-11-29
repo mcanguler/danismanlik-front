@@ -33,6 +33,7 @@ import { toast } from "@/components/ui/toast";
 import { formatDateTimeTr, formatPrice } from "@/lib/format";
 import { getQueryErrorMessage } from "@/lib/query-errors";
 import { cn } from "@/lib/utils";
+import { addressLines, isSameOrderAddress } from "@/lib/addresses";
 
 function DetailRow({ label, value }) {
   return (
@@ -312,6 +313,8 @@ export function AdminOrderDetail({ orderId }) {
           </CardContent>
         </Card>
 
+        <OrderAddressesCard order={order} />
+
         <Card>
           <CardHeader>
             <CardTitle>Sipariş Kalemleri</CardTitle>
@@ -378,5 +381,48 @@ export function AdminOrderDetail({ orderId }) {
         </Card>
       </div>
     </div>
+  );
+}
+
+/** Checkout'ta seçilen teslimat / fatura adresinin siparişteki kopyası. */
+function OrderAddressesCard({ order }) {
+  const shipping = order.shipping_address ?? null;
+  const billing = order.billing_address ?? null;
+  if (!shipping && !billing) return null;
+  const same = isSameOrderAddress(shipping, billing);
+  const blocks = [
+    shipping && {
+      key: "shipping",
+      title: same ? "Teslimat ve Fatura Adresi" : "Teslimat Adresi",
+      address: shipping,
+    },
+    billing && !same && { key: "billing", title: "Fatura Adresi", address: billing },
+  ].filter(Boolean);
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Adresler</CardTitle>
+      </CardHeader>
+      <CardContent className="grid gap-4 sm:grid-cols-2">
+        {blocks.map((block) => (
+          <div className="rounded-xl border p-4" key={block.key}>
+            <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+              {block.title}
+            </p>
+            <address className="mt-2 flex flex-col gap-0.5 text-sm not-italic">
+              {addressLines(block.address).map((line, index) => (
+                <span
+                  className={index === 0 ? "font-medium" : "text-muted-foreground"}
+                  key={`${block.key}-${index}`}
+                >
+                  {line}
+                </span>
+              ))}
+            </address>
+          </div>
+        ))}
+      </CardContent>
+    </Card>
   );
 }

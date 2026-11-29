@@ -1,5 +1,6 @@
 "use client";
 
+import { PasswordInput } from "@/components/ui/password-input";
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -11,8 +12,6 @@ import {
   ArrowLeft,
   CircleAlert,
   CircleCheck,
-  Eye,
-  EyeOff,
   LoaderCircle,
 } from "lucide-react";
 import { toast } from "@/components/ui/toast";
@@ -91,7 +90,6 @@ export function LoginForm() {
   const { user } = useAuth();
   const [redirect] = useState(() => readRedirectParam());
   const [view, setView] = useState("login");
-  const [showPassword, setShowPassword] = useState(false);
   const [forgotStep, setForgotStep] = useState("phone");
   const [forgotPhone, setForgotPhone] = useState("");
   const [forgotNote, setForgotNote] = useState(null);
@@ -282,29 +280,15 @@ export function LoginForm() {
                   Şifremi Unuttum
                 </button>
               </div>
-              <div className="relative">
-                <input
-                  autoComplete="current-password"
-                  className={`${INPUT_CLASS} pr-10`}
-                  id="password"
-                  placeholder="••••••••"
-                  type={showPassword ? "text" : "password"}
-                  aria-invalid={Boolean(form.formState.errors.password)}
-                  {...form.register("password")}
-                />
-                <button
-                  aria-label="Şifreyi göster veya gizle"
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-outline hover:text-primary"
-                  onClick={() => setShowPassword((current) => !current)}
-                  type="button"
-                >
-                  {showPassword ? (
-                    <EyeOff className="size-4" />
-                  ) : (
-                    <Eye className="size-4" />
-                  )}
-                </button>
-              </div>
+              <PasswordInput
+                toggleClassName="text-outline hover:text-primary"
+                autoComplete="current-password"
+                className={INPUT_CLASS}
+                id="password"
+                placeholder="••••••••"
+                aria-invalid={Boolean(form.formState.errors.password)}
+                {...form.register("password")}
+              />
               <FieldError message={form.formState.errors.password?.message} />
             </div>
             <FieldError message={form.formState.errors.root?.message} />
@@ -336,7 +320,7 @@ export function LoginForm() {
               Şifremi Unuttum
             </h1>
             <p className="mt-1.5 font-body-md text-body-md text-on-surface-variant">
-              Telefon numaranıza 6 haneli sıfırlama kodu gönderilir.
+              Telefon numaranıza gönderilen 6 haneli sıfırlama kodu ile şifrenizi sıfırlayabilirsiniz.
             </p>
           </div>
           {forgotStep === "phone" && (
@@ -440,12 +424,12 @@ export function LoginForm() {
                 >
                   Yeni Şifre
                 </label>
-                <input
+                <PasswordInput
+                  toggleClassName="text-outline hover:text-primary"
                   autoComplete="new-password"
                   className={INPUT_CLASS}
                   id="reset-password"
                   placeholder="En az 8 karakter"
-                  type="password"
                   aria-invalid={Boolean(resetForm.formState.errors.password)}
                   {...resetForm.register("password")}
                 />
@@ -460,12 +444,12 @@ export function LoginForm() {
                 >
                   Yeni Şifre (Tekrar)
                 </label>
-                <input
+                <PasswordInput
+                  toggleClassName="text-outline hover:text-primary"
                   autoComplete="new-password"
                   className={INPUT_CLASS}
                   id="reset-password-confirmation"
                   placeholder="••••••••"
-                  type="password"
                   aria-invalid={Boolean(
                     resetForm.formState.errors.password_confirmation
                   )}

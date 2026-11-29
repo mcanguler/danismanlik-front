@@ -534,7 +534,7 @@ function PurchasePanel({ product, initialVariationId = null }) {
     } catch (error) {
       if (isContractRequiredError(error)) {
         toast.add({
-          title: "Satış sözleşmesi onayı gerekli",
+          title: "Sözleşme onayı gerekli",
           description:
             "Ürün sepetinize eklendi; onayı sepet sayfasından tamamlayabilirsiniz.",
           type: "info",

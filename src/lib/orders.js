@@ -70,6 +70,7 @@ export const ORDER_ITEM_TYPE_LABELS = {
   APPOINTMENT: "Randevu",
   SERVICE_PACKAGE: "Hizmet Paketi",
   PRODUCT: "Ürün",
+  COURSE: "Eğitim",
   EDUCATION: "Eğitim",
 };
 

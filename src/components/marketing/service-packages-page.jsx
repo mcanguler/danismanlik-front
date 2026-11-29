@@ -19,14 +19,7 @@ import {
 import {ServicesPageShell} from "@/components/marketing/services-page";
 import {Button} from "@/components/ui/button";
 import {ContractAcceptance} from "@/components/contract/contract-acceptance";
-import {
-    Dialog,
-    DialogContent,
-    DialogDescription,
-    DialogFooter,
-    DialogHeader,
-    DialogTitle,
-} from "@/components/ui/dialog";
+import {SiteConfirmModal} from "@/components/ui/site-modal";
 import {cn} from "@/lib/utils";
 import {formatPrice} from "@/lib/format";
 import {toast} from "@/components/ui/toast";
@@ -38,6 +31,9 @@ import {
     usePublicServicePackageQuery,
     usePublicServicePackagesQuery,
 } from "@/lib/service-packages";
+
+// Seans paketi: ön bilgilendirme, mesafeli satış ve hizmet sözleşmesi.
+const SERVICE_PACKAGE_ITEM_TYPES = ["SERVICE_PACKAGE"];
 
 const CARD_CTA_CLASS =
     "inline-flex items-center justify-center px-7 py-2.5 rounded-xl bg-primary-container text-on-primary font-label-md text-label-md font-semibold hover:bg-burgundy-light shadow-md transition-all";
@@ -406,7 +402,7 @@ function PurchasePanel({servicePackage}) {
           </span>
                 </div>
                 <ContractAcceptance
-                    checked={contractAccepted}
+                    itemTypes={SERVICE_PACKAGE_ITEM_TYPES}
                     onCheckedChange={setContractAccepted}
                 />
                 <Button
@@ -435,39 +431,18 @@ function PurchasePanel({servicePackage}) {
                 )}
             </div>
 
-            <Dialog onOpenChange={setDialogOpen} open={dialogOpen}>
-                <DialogContent>
-                    <DialogHeader>
-                        <DialogTitle>Paketi satın al</DialogTitle>
-                        <DialogDescription>
-                            &quot;{servicePackage.name}&quot; paketi için {price ?? ""}{" "}
-                            tutarında sipariş oluşturulacak ve güvenli ödeme ekranına
-                            yönlendirileceksiniz.
-                        </DialogDescription>
-                    </DialogHeader>
-                    <DialogFooter>
-                        <Button
-                            className="h-10"
-                            onClick={() => setDialogOpen(false)}
-                            type="button"
-                            variant="outline"
-                        >
-                            Vazgeç
-                        </Button>
-                        <Button
-                            className="h-10"
-                            disabled={createOrder.isPending || !contractAccepted}
-                            onClick={handleConfirmPurchase}
-                            type="button"
-                        >
-                            {createOrder.isPending && (
-                                <LoaderCircle className="size-4 animate-spin"/>
-                            )}
-                            {createOrder.isPending ? "Yönlendiriliyorsunuz..." : "Ödemeye Geç"}
-                        </Button>
-                    </DialogFooter>
-                </DialogContent>
-            </Dialog>
+            <SiteConfirmModal
+                confirmDisabled={!contractAccepted}
+                confirmLabel="Ödemeye Geç"
+                description={`"${servicePackage.name}" paketi için ${price ?? ""} tutarında sipariş oluşturulacak ve güvenli ödeme ekranına yönlendirileceksiniz.`}
+                icon={Package}
+                onConfirm={handleConfirmPurchase}
+                onOpenChange={setDialogOpen}
+                open={dialogOpen}
+                pending={createOrder.isPending}
+                pendingLabel="Yönlendiriliyorsunuz..."
+                title="Paketi satın al"
+            />
         </>
     );
 }

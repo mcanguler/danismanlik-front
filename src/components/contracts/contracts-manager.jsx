@@ -34,8 +34,11 @@ import {
 import { toast } from "@/components/ui/toast";
 import { formatDateTr } from "@/lib/format";
 import { getQueryErrorMessage } from "@/lib/query-errors";
+import { ContractContent } from "@/components/contract/contract-acceptance";
 import {
+  CONTRACT_TYPE_HINTS,
   CONTRACT_TYPE_LABELS,
+  CONTRACT_TYPES,
   useAdminContractTemplatesQuery,
   useContractTemplatePreviewQuery,
   useDeleteContractTemplate,
@@ -53,8 +56,12 @@ export function ContractsManager() {
   });
 
   const templates = query.data ?? [];
-  const activeDistanceSales = templates.filter(
-    (item) => item.type === "DISTANCE_SALES" && item.is_active
+  // Her sözleşme tipinin şu an aktif olan şablonu (tip başına en fazla bir).
+  const activeByType = Object.fromEntries(
+    CONTRACT_TYPES.map((type) => [
+      type,
+      templates.find((item) => item.type === type && item.is_active) ?? null,
+    ])
   );
 
   const handleDelete = () => {
@@ -93,9 +100,39 @@ export function ContractsManager() {
         </Button>
       </div>
 
+      {query.isSuccess && (
+        <div className="mt-4 grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
+          {CONTRACT_TYPES.map((type) => {
+            const active = activeByType[type];
+            return (
+              <div
+                className="flex flex-col gap-1 rounded-xl border bg-card px-4 py-3"
+                key={type}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-sm font-medium">
+                    {CONTRACT_TYPE_LABELS[type]}
+                  </p>
+                  <StatusBadge active={Boolean(active)} />
+                </div>
+                <p className="text-xs text-muted-foreground">
+                  {active
+                    ? `${active.title}${active.version ? ` · v${active.version}` : ""}`
+                    : "Aktif şablon yok; onay istenmez."}
+                </p>
+                <p className="text-xs text-muted-foreground/80">
+                  {CONTRACT_TYPE_HINTS[type]}
+                </p>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
       <p className="mt-3 rounded-xl border border-primary/20 bg-primary/5 px-4 py-2.5 text-xs text-muted-foreground">
-        Mesafeli satış sözleşmesi tipinde aynı anda yalnızca bir aktif şablon
-        olabilir; aktif şablon checkout&apos;ta onay zorunluluğu doğurur.
+        Her tipten aynı anda tek şablon aktif olur: yeni bir sürümü aktif
+        yaptığınızda öncekisi otomatik olarak pasife alınır. Siparişler,
+        onaylandıkları andaki metni korur.
       </p>
 
       <div className="mt-4">
@@ -284,9 +321,7 @@ export function ContractsManager() {
           ) : null}
           {previewQuery.data?.content ? (
             <div className="max-h-[60vh] overflow-y-auto pr-2">
-              <div className="whitespace-pre-wrap text-[13px] leading-relaxed text-foreground">
-                {previewQuery.data.content}
-              </div>
+              <ContractContent content={previewQuery.data.content} />
             </div>
           ) : null}
         </DialogContent>

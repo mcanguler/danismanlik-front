@@ -137,6 +137,14 @@ export const api = {
   customer(token, id) {
     return request(`/v1/customers/${id}`, { token });
   },
+  // Yönetici: müşteriye tek adres ekler (ör. sipariş oluştururken).
+  createCustomerAddress(token, customerId, payload) {
+    return request(`/v1/customers/${customerId}/addresses`, {
+      method: "POST",
+      body: payload,
+      token,
+    });
+  },
   createCustomer(token, payload) {
     return request("/v1/customers", { method: "POST", body: payload, token });
   },
@@ -845,6 +853,45 @@ export const api = {
 
   orderContract(token, orderId) {
     return request(`/v1/orders/${orderId}/contract`, { token });
+  },
+
+  // Giriş yapmış kullanıcının kendi adresleri (teslimat / fatura).
+  myAddresses(token) {
+    return request("/addresses", { token });
+  },
+  createMyAddress(token, payload) {
+    return request("/addresses", { method: "POST", body: payload, token });
+  },
+  updateMyAddress(token, id, payload) {
+    return request(`/addresses/${id}`, { method: "PATCH", body: payload, token });
+  },
+  deleteMyAddress(token, id) {
+    return request(`/addresses/${id}`, { method: "DELETE", token });
+  },
+
+  orderContracts(token, orderId) {
+    return request(`/v1/orders/${orderId}/contracts`, { token });
+  },
+
+  // Sözleşmeler modülündeki aktif sözleşmeler (checkout öncesi). itemTypes
+  // verilirse yalnızca bu içeriğe uygulanan sözleşmeler döner (backend'in
+  // onay isteyip siparişe kaydettiği kuralla aynı). Token varsa alıcı
+  // bilgileri müşterinin kendi verisiyle doldurulur.
+  checkoutContracts(token, itemTypes) {
+    const query = Array.isArray(itemTypes)
+      ? `?item_types=${encodeURIComponent(itemTypes.join(","))}`
+      : "";
+    return request(`/v1/contracts${query}`, { token: token || null });
+  },
+
+  // Tek bir aktif sözleşme (ör. "distance-sales", "pre-information").
+  contractByType(type, token) {
+    return request(`/v1/contracts/${type}`, { token: token || null });
+  },
+
+  // Geriye dönük: mesafeli satış sözleşmesi.
+  distanceSalesContract(token) {
+    return request("/v1/contracts/distance-sales", { token: token || null });
   },
 
   orderDownloads(token, orderId) {

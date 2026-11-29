@@ -541,7 +541,7 @@ export function ProductEditor({ product = null }) {
               id="medya"
               title="Medya"
             >
-              <div className="grid gap-6 md:grid-cols-[220px_minmax(0,1fr)]">
+              <div className="grid gap-6 md:grid-cols-[260px_minmax(0,1fr)]">
                 <div className="flex flex-col gap-1.5">
                   <Label htmlFor="product_thumbnail">Kapak Görseli</Label>
                   <Controller
@@ -567,9 +567,11 @@ export function ProductEditor({ product = null }) {
                         }}
                         onUndoRemoveExisting={isEdit ? () => setThumbnailRemoved(false) : undefined}
                         removed={thumbnailRemoved}
+                        variant="cover"
                       />
                     )}
                   />
+                  <Hint>Ürün listelerinde ve kartlarda görünür. Kare (1:1) görsel önerilir.</Hint>
                 </div>
                 <div className="flex min-w-0 flex-col gap-1.5">
                   <Label>Galeri</Label>

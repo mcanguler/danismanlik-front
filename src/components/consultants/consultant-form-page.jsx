@@ -1,5 +1,6 @@
 "use client";
 
+import { PasswordInput } from "@/components/ui/password-input";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Controller, useForm } from "react-hook-form";
@@ -351,9 +352,9 @@ function ConsultantForm({ isEdit, consultant }) {
         <Label htmlFor="password">
           {isEdit ? "Şifre (opsiyonel)" : "Şifre"}
         </Label>
-        <Input
+        <PasswordInput
+          as={Input}
           id="password"
-          type="password"
           autoComplete="new-password"
           aria-invalid={Boolean(form.formState.errors.password)}
           {...form.register("password")}
@@ -371,9 +372,9 @@ function ConsultantForm({ isEdit, consultant }) {
       </div>
       <div className="flex flex-col gap-1.5">
         <Label htmlFor="password_confirmation">Şifre Tekrarı</Label>
-        <Input
+        <PasswordInput
+          as={Input}
           id="password_confirmation"
-          type="password"
           autoComplete="new-password"
           aria-invalid={Boolean(form.formState.errors.password_confirmation)}
           {...form.register("password_confirmation")}

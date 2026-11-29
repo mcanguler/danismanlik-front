@@ -3,7 +3,7 @@
 import {useEffect, useState} from "react";
 import Link from "next/link";
 import {useRouter} from "next/navigation";
-import {CircleAlert, CreditCard, LoaderCircle, Pencil, Plus, X} from "lucide-react";
+import {CircleAlert, CreditCard, LoaderCircle, Pencil, Plus, X, CalendarX2} from "lucide-react";
 import {Button} from "@/components/ui/button";
 import {
     Table,
@@ -13,16 +13,7 @@ import {
     TableHeader,
     TableRow,
 } from "@/components/ui/table";
-import {
-    AlertDialog,
-    AlertDialogAction,
-    AlertDialogCancel,
-    AlertDialogContent,
-    AlertDialogDescription,
-    AlertDialogFooter,
-    AlertDialogHeader,
-    AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
+import {SiteConfirmModal} from "@/components/ui/site-modal";
 import {toast} from "@/components/ui/toast";
 import {ApiError} from "@/lib/api";
 import {useAuthStore} from "@/lib/auth";
@@ -337,37 +328,25 @@ export function AppointmentsList() {
                 )}
             </div>
 
-            <AlertDialog
-                open={Boolean(cancelling)}
+            <SiteConfirmModal
+                cancelLabel="Vazgeç"
+                confirmLabel="Randevuyu İptal Et"
+                danger
+                description={
+                    cancelling
+                        ? `${cancelling.serviceName ? `${cancelling.serviceName} · ` : ""}${formatDateLabel(cancelling.startAt)} ${formatTimeLabel(cancelling.startAt)} tarihli randevu iptal edilecek. Kayıt "İptal Edildi" durumunda kalır; bu işlem geri alınamaz.`
+                        : "Randevu iptal edilecek."
+                }
+                icon={CalendarX2}
+                onConfirm={handleCancel}
                 onOpenChange={(open) => {
                     if (!open) setCancelling(null);
                 }}
-            >
-                <AlertDialogContent>
-                    <AlertDialogHeader>
-                        <AlertDialogTitle>Randevuyu iptal et</AlertDialogTitle>
-                        <AlertDialogDescription>
-                            {cancelling
-                                ? `${cancelling.serviceName ? `${cancelling.serviceName} · ` : ""}${formatDateLabel(cancelling.startAt)} ${formatTimeLabel(cancelling.startAt)} tarihli randevu iptal edilecek. Kayıt "İptal Edildi" durumunda kalır; bu işlem geri alınamaz.`
-                                : "Randevu iptal edilecek."}
-                        </AlertDialogDescription>
-                    </AlertDialogHeader>
-                    <AlertDialogFooter>
-                        <AlertDialogCancel className="h-10">Vazgeç</AlertDialogCancel>
-                        <AlertDialogAction
-                            variant="destructive"
-                            className="h-10"
-                            onClick={handleCancel}
-                            disabled={cancelMutation.isPending}
-                        >
-                            {cancelMutation.isPending && (
-                                <LoaderCircle className="size-4 animate-spin"/>
-                            )}
-                            {cancelMutation.isPending ? "İptal ediliyor..." : "İptal Et"}
-                        </AlertDialogAction>
-                    </AlertDialogFooter>
-                </AlertDialogContent>
-            </AlertDialog>
+                open={Boolean(cancelling)}
+                pending={cancelMutation.isPending}
+                pendingLabel="İptal ediliyor..."
+                title="Randevuyu iptal et"
+            />
         </div>
     );
 }

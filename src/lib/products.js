@@ -892,8 +892,22 @@ export function normalizeCartPayload(payload) {
       discount: Number(meta.discount ?? 0),
       total: Number(meta.total ?? 0),
       coupon: normalizeCartCoupon(meta.coupon),
+      // Sepette fiziksel ürün varsa teslimat adresi seçimi zorunludur.
+      requires_shipping:
+        typeof meta.requires_shipping === "boolean"
+          ? meta.requires_shipping
+          : cartRequiresShipping(data),
     },
   };
+}
+
+/** Sepette fiziksel ürün var mı (backend meta.requires_shipping ile aynı kural). */
+export function cartRequiresShipping(items) {
+  return (items ?? []).some(
+    (item) =>
+      (item?.item_type ?? "PRODUCT") === "PRODUCT" &&
+      String(item?.product?.type ?? "").toUpperCase() === "PHYSICAL"
+  );
 }
 
 /**

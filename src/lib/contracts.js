@@ -6,7 +6,19 @@ import { useAuthStore } from "./auth";
 export const contractTemplatesQueryKey = ["contract-templates"];
 
 export const CONTRACT_TYPE_LABELS = {
+  PRE_INFORMATION: "Ön Bilgilendirme Formu",
   DISTANCE_SALES: "Mesafeli Satış Sözleşmesi",
+  SERVICE: "Hizmet Sözleşmesi",
+  EDUCATION: "Eğitim Sözleşmesi",
+};
+
+// Hangi siparişlerde onay istendiği (backend ContractType::appliesTo ile aynı).
+export const CONTRACT_TYPE_HINTS = {
+  PRE_INFORMATION: "Tüm siparişlerde onaylatılır.",
+  DISTANCE_SALES: "Tüm siparişlerde onaylatılır.",
+  SERVICE:
+    "Sepette seans (randevu) veya seans paketi varsa onaylatılır.",
+  EDUCATION: "Sepette eğitim varsa onaylatılır.",
 };
 
 export const CONTRACT_TYPES = Object.keys(CONTRACT_TYPE_LABELS);
@@ -176,6 +188,72 @@ export function useContractTemplatePreviewQuery(id, options = {}) {
     enabled: options.enabled === true && Boolean(token && id),
     retry: false,
     staleTime: 0,
+  });
+}
+
+function normalizeCheckoutContract(item) {
+  return {
+    type: item?.type ?? "DISTANCE_SALES",
+    slug: item?.slug ?? "",
+    title:
+      item?.title || CONTRACT_TYPE_LABELS[item?.type] || "Sözleşme",
+    version: item?.version ?? "",
+    content: item?.content ?? "",
+    updated_at: item?.updated_at ?? null,
+  };
+}
+
+/** Sipariş kalemlerinin tiplerini tekilleştirip sıralar (ör. ["COURSE","PRODUCT"]). */
+export function uniqueItemTypes(items) {
+  return [
+    ...new Set(
+      (items ?? [])
+        .map((item) => (typeof item === "string" ? item : item?.item_type))
+        .filter(Boolean)
+        .map((type) => String(type).toUpperCase())
+    ),
+  ].sort();
+}
+
+/**
+ * Checkout'ta onaylatılacak aktif sözleşmeler. Liste, siparişe kaydedilen
+ * (sipariş detayında görünen) şablonlarla aynıdır ve sepet içeriğine göre
+ * backend tarafından belirlenir: ön bilgilendirme formu ve mesafeli satış
+ * her siparişte, hizmet sözleşmesi seans/paket, eğitim sözleşmesi eğitim
+ * olduğunda. Boş liste: onay gerekmez.
+ */
+export function useCheckoutContractsQuery(itemTypes, options = {}) {
+  const token = useToken();
+  const types = uniqueItemTypes(itemTypes);
+
+  return useQuery({
+    queryKey: ["checkout-contracts", types.join(","), token ? "auth" : "guest"],
+    queryFn: async () => {
+      const payload = await api.checkoutContracts(token, types);
+      const data = payload?.data ?? payload;
+      return Array.isArray(data) ? data.map(normalizeCheckoutContract) : [];
+    },
+    enabled: options.enabled !== false && types.length > 0,
+    retry: 1,
+    staleTime: 5 * 60 * 1000,
+  });
+}
+
+/** Siparişe kaydedilmiş tüm sözleşmeler (siparişin içeriğine göre). */
+export function useOrderContractsQuery(orderId, options = {}) {
+  const token = useToken();
+
+  return useQuery({
+    queryKey: ["order-contracts", String(orderId)],
+    queryFn: async () => {
+      const payload = await api.orderContracts(token, orderId);
+      const data = payload?.data ?? payload;
+      return Array.isArray(data) ? data.map(normalizeOrderContract) : [];
+    },
+    enabled:
+      (options.enabled ?? true) !== false && Boolean(token && orderId),
+    retry: false,
+    staleTime: Number.POSITIVE_INFINITY,
   });
 }
 

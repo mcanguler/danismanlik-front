@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Controller, useForm } from "react-hook-form";
+import { Controller, useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { FileSignature, LoaderCircle } from "lucide-react";
@@ -15,6 +15,7 @@ import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { toast } from "@/components/ui/toast";
 import {
   CONTRACT_PLACEHOLDERS,
+  CONTRACT_TYPE_HINTS,
   CONTRACT_TYPES,
   CONTRACT_TYPE_LABELS,
   useAdminContractTemplateQuery,
@@ -23,6 +24,7 @@ import {
   useUpdateContractTemplate,
 } from "@/lib/contracts";
 import { getQueryErrorMessage } from "@/lib/query-errors";
+import { ContractContent } from "@/components/contract/contract-acceptance";
 import { AdminFormPage } from "@/components/admin/admin-form-page";
 
 const versionRegex = /^\d+(\.\d+){0,2}$/;
@@ -58,7 +60,7 @@ export function ContractTemplateCreatePage() {
       description="Sözleşme şablonu oluşturun"
       cardTitle="Sözleşme Şablonu"
     >
-      <ContractTemplateForm isEdit={false} templateId={null} />
+      <ContractTemplateForm isEdit={false} template={null} />
     </AdminFormPage>
   );
 }
@@ -108,13 +110,14 @@ export function ContractTemplateEditPage({ id, query }) {
       <ContractTemplateForm
         key={query.data.id}
         isEdit
-        templateId={query.data.id}
+        template={query.data}
       />
     </AdminFormPage>
   );
 }
 
-function ContractTemplateForm({ isEdit, templateId }) {
+function ContractTemplateForm({ isEdit, template }) {
+  const templateId = template?.id ?? null;
   const router = useRouter();
   const create = useCreateContractTemplate();
   const update = useUpdateContractTemplate();
@@ -126,8 +129,9 @@ function ContractTemplateForm({ isEdit, templateId }) {
 
   const form = useForm({
     resolver: zodResolver(contractFormSchema),
-    defaultValues: toFormValues(null),
+    defaultValues: toFormValues(template),
   });
+  const selectedType = useWatch({ control: form.control, name: "type" });
 
   const handleError = (error) => {
     const fieldErrors = error?.errors ?? {};
@@ -185,7 +189,8 @@ function ContractTemplateForm({ isEdit, templateId }) {
           ))}
         </select>
         <p className="text-xs text-muted-foreground">
-          Bu tip için aynı anda yalnızca bir aktif şablon olabilir
+          {CONTRACT_TYPE_HINTS[selectedType] ?? ""} Her tipten aynı anda tek
+          şablon aktif olur.
         </p>
         {form.formState.errors.type && (
           <p className="text-xs text-destructive">
@@ -247,7 +252,8 @@ function ContractTemplateForm({ isEdit, templateId }) {
         <div className="flex flex-col gap-0.5">
           <Label htmlFor="contract_is_active">Aktif</Label>
           <p className="text-xs text-muted-foreground">
-            Aktifken checkout&apos;ta onay zorunluluğu doğurur
+            Aktif yaptığınızda aynı tipteki önceki aktif şablon otomatik olarak
+            pasife alınır. Mevcut siparişler onaylandıkları metni korur.
           </p>
         </div>
         <Controller
@@ -315,9 +321,7 @@ function ContractTemplateForm({ isEdit, templateId }) {
           ) : null}
           {previewQuery.data?.content ? (
             <div className="max-h-[60vh] overflow-y-auto pr-2">
-              <div className="whitespace-pre-wrap text-[13px] leading-relaxed text-foreground">
-                {previewQuery.data.content}
-              </div>
+              <ContractContent content={previewQuery.data.content} />
             </div>
           ) : null}
         </DialogContent>

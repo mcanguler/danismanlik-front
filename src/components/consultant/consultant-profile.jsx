@@ -309,7 +309,7 @@ export function ConsultantProfilePage() {
                       onChange={field.onChange}
                       aria-invalid={Boolean(form.formState.errors.phone)}
                       selectClassName="w-auto self-stretch rounded-xl border-0 bg-canvas-cream px-2.5 text-sm font-medium text-primary outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring/30"
-                      inputClassName="h-auto rounded-xl border-0 bg-canvas-cream px-4 py-3 font-body-md text-body-md text-on-surface outline-none transition-all focus-visible:bg-canvas-pure focus-visible:ring-2 focus-visible:ring-ring/30 aria-invalid:ring-3 aria-invalid:ring-destructive/20"
+                      inputClassName="h-auto rounded-xl border-0 bg-canvas-cream px-4 py-3 font-body-md text-body-md md:text-body-md text-on-surface outline-none transition-all focus-visible:bg-canvas-pure focus-visible:ring-2 focus-visible:ring-ring/30 aria-invalid:ring-3 aria-invalid:ring-destructive/20"
                     />
                   )}
                 />

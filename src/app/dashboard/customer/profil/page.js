@@ -26,6 +26,7 @@ import { Controller, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { RequireRole } from "@/components/require-role";
+import { MyAddressesSection } from "@/components/customers/my-addresses-section";
 import { PhoneInput, normalizePhoneToE164 } from "@/components/phone-input";
 import { toast } from "@/components/ui/toast";
 import { ApiError } from "@/lib/api";
@@ -195,9 +196,6 @@ function CustomerProfile() {
         <div className="relative z-10 flex flex-col justify-between gap-6 md:flex-row md:items-center">
           <div className="flex flex-col gap-2">
             <div className="flex flex-wrap items-center gap-3">
-              <span className="font-label-sm text-label-sm font-semibold uppercase tracking-widest text-secondary">
-                Danışan Portalı
-              </span>
               <span className="size-1.5 rounded-full bg-accent-gold" />
               {createdAt && (
                 <span className="inline-flex items-center gap-1 font-label-sm text-label-sm text-on-surface-variant">
@@ -379,7 +377,7 @@ function CustomerProfile() {
                       onChange={field.onChange}
                       aria-invalid={Boolean(form.formState.errors.phone)}
                       selectClassName="w-auto self-stretch rounded-xl border-0 bg-canvas-cream px-2.5 text-sm font-medium text-primary outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring/30"
-                      inputClassName="h-auto rounded-xl border-0 bg-canvas-cream px-4 py-3 font-body-md text-body-md text-on-surface outline-none transition-all focus-visible:bg-canvas-pure focus-visible:ring-2 focus-visible:ring-ring/30 aria-invalid:ring-3 aria-invalid:ring-destructive/20"
+                      inputClassName="h-auto rounded-xl border-0 bg-canvas-cream px-4 py-3 font-body-md text-body-md md:text-body-md text-on-surface outline-none transition-all focus-visible:bg-canvas-pure focus-visible:ring-2 focus-visible:ring-ring/30 aria-invalid:ring-3 aria-invalid:ring-destructive/20"
                     />
                   )}
                 />
@@ -452,9 +450,11 @@ function CustomerProfile() {
                 </button>
               </div>
             </form>
-            </div>
           </div>
+
+          <MyAddressesSection />
         </div>
+      </div>
 
         {/* Session Packages Summary */}
       <div className="mt-10 w-full">

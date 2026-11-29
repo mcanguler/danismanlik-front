@@ -1,5 +1,6 @@
 "use client";
 
+import { PasswordInput } from "@/components/ui/password-input";
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -32,7 +33,7 @@ import {
   Video,
 } from "lucide-react";
 import { toast } from "@/components/ui/toast";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { SiteModal } from "@/components/ui/site-modal";
 import { api, ApiError } from "@/lib/api";
 import { ROLES } from "@/lib/auth";
 import { useAuth, useLogin, useRegister } from "@/lib/auth-hooks";
@@ -58,6 +59,9 @@ import {
   TR_WEEKDAYS_SHORT,
 } from "@/lib/format";
 import { cn } from "@/lib/utils";
+
+// Randevu: ön bilgilendirme, mesafeli satış ve hizmet sözleşmesi.
+const APPOINTMENT_ITEM_TYPES = ["APPOINTMENT"];
 
 const BOOKING_MUTATION_FIELDS = [
   "customer_id",
@@ -523,6 +527,9 @@ export function ServiceBookingWizard({ service, offerings, offeringsPending }) {
     try {
       order = await createOrder.mutateAsync({
         items: [{ item_type: "APPOINTMENT", item_id: appointmentId }],
+        // Sözleşmeler Özet ve Onay adımında onaylandı; aktif sözleşme varken
+        // backend sipariş oluştururken de bu onayı ister.
+        contract_accepted: true,
       });
     } catch (error) {
       toast.add({
@@ -1046,23 +1053,22 @@ export function ServiceBookingWizard({ service, offerings, offeringsPending }) {
                       className="block font-label-md text-label-md text-primary font-semibold"
                       htmlFor="booking-guest-phone"
                     >
-                      Telefon Numaranız (WhatsApp){" "}
+                      Telefon Numaranız{" "}
                       <span className="text-error">*</span>
                     </label>
                     <PhoneInput
                       autoComplete="tel"
                       id="booking-guest-phone"
-                      inputClassName="h-auto rounded-xl border-0 bg-canvas-cream px-4 py-3 text-on-surface font-body-md text-body-md placeholder:text-outline transition-all focus-visible:bg-canvas-pure focus-visible:ring-2 focus-visible:ring-ring/40"
+                      inputClassName="h-auto rounded-xl border-0 bg-canvas-cream px-4 py-3 text-on-surface font-body-md text-body-md md:text-body-md placeholder:text-outline transition-all focus-visible:bg-canvas-pure focus-visible:ring-2 focus-visible:ring-ring/40"
                       onChange={(value) => {
                         setPhoneCheck({ status: "idle" });
                         setGuest((current) => ({ ...current, phone: value }));
                       }}
-                      selectClassName="h-auto w-auto self-stretch rounded-xl border-0 bg-canvas-cream px-3 text-on-surface font-body-md text-body-md transition-all focus-visible:ring-2 focus-visible:ring-ring/50"
+                      selectClassName="w-auto rounded-xl border-0 bg-canvas-cream px-3 text-on-surface font-body-md text-body-md transition-all focus-visible:ring-2 focus-visible:ring-ring/50"
                       value={guest.phone}
                     />
                     <p className="font-body-sm text-body-sm text-secondary">
-                      Seans Zoom bağlantısı ve SMS teyidi bu numaraya
-                      iletilecektir.
+                        Numaranız üyelik ve randevu takibi için kullanılacaktır. Lütfen doğru bir numara girin.
                     </p>
                     {guestErrors.phone && (
                       <p className="font-body-sm text-body-sm text-error">
@@ -1112,7 +1118,8 @@ export function ServiceBookingWizard({ service, offerings, offeringsPending }) {
                           >
                             Şifre Belirleyin <span className="text-error">*</span>
                           </label>
-                          <input
+                          <PasswordInput
+                            toggleClassName="text-outline hover:text-primary"
                             autoComplete="new-password"
                             className="w-full px-4 py-3 rounded-xl bg-canvas-pure text-on-surface placeholder:text-outline font-body-md text-body-md outline-none border border-border-delicate transition-all focus:border-primary-container/40"
                             id="booking-guest-password"
@@ -1123,7 +1130,6 @@ export function ServiceBookingWizard({ service, offerings, offeringsPending }) {
                               }))
                             }
                             placeholder="En az 8 karakter"
-                            type="password"
                             value={guest.password}
                           />
                           {guestErrors.password && (
@@ -1139,7 +1145,8 @@ export function ServiceBookingWizard({ service, offerings, offeringsPending }) {
                           >
                             Şifre Tekrarı <span className="text-error">*</span>
                           </label>
-                          <input
+                          <PasswordInput
+                            toggleClassName="text-outline hover:text-primary"
                             autoComplete="new-password"
                             className="w-full px-4 py-3 rounded-xl bg-canvas-pure text-on-surface placeholder:text-outline font-body-md text-body-md outline-none border border-border-delicate transition-all focus:border-primary-container/40"
                             id="booking-guest-password-confirmation"
@@ -1150,7 +1157,6 @@ export function ServiceBookingWizard({ service, offerings, offeringsPending }) {
                               }))
                             }
                             placeholder="Şifrenizi tekrar girin"
-                            type="password"
                             value={guest.passwordConfirmation}
                           />
                           {guestErrors.passwordConfirmation && (
@@ -1516,8 +1522,7 @@ export function ServiceBookingWizard({ service, offerings, offeringsPending }) {
                       <>
                         <div className="flex flex-col gap-2">
                           <ContractAcceptance
-                            checked={contractAccepted}
-                            label="Satış sözleşmesini"
+                            itemTypes={APPOINTMENT_ITEM_TYPES}
                             onCheckedChange={setContractAccepted}
                           />
                           <div className="rounded-xl border border-primary/20 bg-primary/5 p-4">
@@ -1594,18 +1599,20 @@ export function ServiceBookingWizard({ service, offerings, offeringsPending }) {
           </div>
         )}
 
-        <Dialog onOpenChange={setLoginOpen} open={loginOpen}>
-        <DialogContent className="max-w-md gap-5 rounded-2xl border-0 bg-canvas-pure p-6 shadow-[0_8px_30px_rgba(92,29,36,0.08)] sm:p-8">
-          <DialogHeader className="gap-1.5">
-            <DialogTitle className="font-title-lg text-title-lg font-semibold text-primary">
-              Üye Girişi
-            </DialogTitle>
-            <DialogDescription className="font-body-sm text-body-sm text-on-surface-variant">
+        <SiteModal
+          description={
+            <>
               <span className="font-semibold text-primary">{phoneE164}</span>{" "}
               numarası sistemde kayıtlı görünüyor. Şifrenizle giriş yapın,
               randevunuza kaldığınız yerden devam edin.
-            </DialogDescription>
-          </DialogHeader>
+            </>
+          }
+          icon={Lock}
+          onOpenChange={setLoginOpen}
+          open={loginOpen}
+          size="sm"
+          title="Üye Girişi"
+        >
           <form className="space-y-4" onSubmit={handleQuickLogin} noValidate>
             <div className="space-y-2">
               <label
@@ -1614,14 +1621,14 @@ export function ServiceBookingWizard({ service, offerings, offeringsPending }) {
               >
                 Şifreniz
               </label>
-              <input
+              <PasswordInput
+                toggleClassName="text-outline hover:text-primary"
                 autoComplete="current-password"
                 autoFocus
                 className="w-full px-4 py-3 rounded-xl border border-border-delicate bg-canvas-cream text-on-surface placeholder:text-outline font-body-md text-body-md outline-none transition-all focus:border-primary-container/40 focus:bg-canvas-pure"
                 id="quick-login-password"
                 onChange={(event) => setLoginPassword(event.target.value)}
                 placeholder="Şifrenizi girin"
-                type="password"
                 value={loginPassword}
               />
               {loginError && (
@@ -1651,8 +1658,7 @@ export function ServiceBookingWizard({ service, offerings, offeringsPending }) {
               <span>{login.isPending ? "Giriş yapılıyor..." : "Giriş Yap ve Devam Et"}</span>
             </button>
           </form>
-        </DialogContent>
-      </Dialog>
+        </SiteModal>
     </div>
   );
 }

@@ -112,12 +112,13 @@ export function PhoneInput({
   return (
       <div className={cn("relative flex w-full items-stretch gap-1.5", className)}>
         {/* Arama Yapılabilir Ülke Seçim Butonu ve Menüsü */}
-        <div className="relative shrink-0" ref={dropdownRef}>
+        {/* flex: buton, telefon alanının yüksekliğine kendiliğinden uzar */}
+        <div className="relative flex shrink-0" ref={dropdownRef}>
           <button
               type="button"
               onClick={() => (isOpen ? closeMenu() : setIsOpen(true))}
               className={cn(
-                  "flex h-8 items-center gap-1.5 rounded-lg border border-input bg-transparent px-2.5 text-sm h-full outline-none hover:bg-accent focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 dark:bg-input/30",
+                  "flex min-h-8 items-center gap-1.5 rounded-lg border border-input bg-transparent px-2.5 text-sm outline-none hover:bg-accent focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 dark:bg-input/30",
                   selectClassName
               )}
               aria-label="Ülke seç"

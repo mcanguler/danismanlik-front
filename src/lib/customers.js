@@ -137,6 +137,21 @@ export function useCreateCustomer() {
   });
 }
 
+export function useCreateCustomerAddress() {
+  const queryClient = useQueryClient();
+  const token = useToken();
+
+  return useMutation({
+    mutationFn: async ({ customerId, payload }) => {
+      const response = await api.createCustomerAddress(token, customerId, payload);
+      return response?.data ?? response;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: customersQueryKey });
+    },
+  });
+}
+
 export function useUpdateCustomer() {
   const queryClient = useQueryClient();
   const token = useToken();

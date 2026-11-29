@@ -22,14 +22,7 @@ import {
 import { ServicesPageShell } from "@/components/marketing/services-page";
 import { Button } from "@/components/ui/button";
 import { ContractAcceptance } from "@/components/contract/contract-acceptance";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { SiteConfirmModal } from "@/components/ui/site-modal";
 import { cn } from "@/lib/utils";
 import { formatPrice, formatDateTr } from "@/lib/format";
 import { toast } from "@/components/ui/toast";
@@ -43,6 +36,9 @@ import {
   useCourseSectionsQuery,
   usePublicCoursesQuery,
 } from "@/lib/courses";
+
+// Eğitim: ön bilgilendirme, mesafeli satış ve eğitim sözleşmesi.
+const COURSE_ITEM_TYPES = ["COURSE"];
 
 const CARD_CTA_CLASS =
   "inline-flex items-center justify-center gap-2 px-7 py-2.5 rounded-xl bg-primary-container text-on-primary font-label-md text-label-md font-semibold hover:bg-burgundy-light shadow-md transition-all";
@@ -337,7 +333,7 @@ function PurchasePanel({ course, hasAccess }) {
       {!hasAccess && (
         <div className="mt-5">
           <ContractAcceptance
-            checked={contractAccepted}
+            itemTypes={COURSE_ITEM_TYPES}
             onCheckedChange={setContractAccepted}
           />
         </div>
@@ -389,38 +385,18 @@ function PurchasePanel({ course, hasAccess }) {
         Kayıt sonrası içerikler anında hesabınıza tanımlanır.
       </p>
 
-      <Dialog onOpenChange={setDialogOpen} open={dialogOpen}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Eğitime kaydol</DialogTitle>
-            <p className="text-sm text-on-surface-variant">
-              &quot;{course.title}&quot; eğitimi için {price} tutarında sipariş
-              oluşturulacak ve güvenli ödeme ekranına yönlendirileceksiniz.
-            </p>
-          </DialogHeader>
-          <DialogFooter>
-            <Button
-              className="h-10"
-              onClick={() => setDialogOpen(false)}
-              type="button"
-              variant="outline"
-            >
-              Vazgeç
-            </Button>
-            <Button
-              className="h-10"
-              disabled={createOrder.isPending || !contractAccepted}
-              onClick={handleConfirmPurchase}
-              type="button"
-            >
-              {createOrder.isPending && (
-                <LoaderCircle className="size-4 animate-spin" />
-              )}
-              {createOrder.isPending ? "Yönlendiriliyorsunuz..." : "Ödemeye Geç"}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <SiteConfirmModal
+        confirmDisabled={!contractAccepted}
+        confirmLabel="Ödemeye Geç"
+        description={`"${course.title}" eğitimi için ${price} tutarında sipariş oluşturulacak ve güvenli ödeme ekranına yönlendirileceksiniz.`}
+        icon={GraduationCap}
+        onConfirm={handleConfirmPurchase}
+        onOpenChange={setDialogOpen}
+        open={dialogOpen}
+        pending={createOrder.isPending}
+        pendingLabel="Yönlendiriliyorsunuz..."
+        title="Eğitime kaydol"
+      />
     </div>
   );
 }

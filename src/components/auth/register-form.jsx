@@ -1,12 +1,13 @@
 "use client";
 
+import { PasswordInput } from "@/components/ui/password-input";
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Controller, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { Eye, EyeOff, LoaderCircle } from "lucide-react";
+import { LoaderCircle } from "lucide-react";
 import { PhoneInput } from "@/components/phone-input";
 import { KvkkModalLink } from "@/components/kvkk-modal";
 import { ApiError } from "@/lib/api";
@@ -56,8 +57,6 @@ export function RegisterForm() {
   const router = useRouter();
   const { user } = useAuth();
   const [redirect] = useState(() => readRedirectParam());
-  const [showPassword, setShowPassword] = useState(false);
-  const [showConfirm, setShowConfirm] = useState(false);
 
   const form = useForm({
     resolver: zodResolver(registerSchema),
@@ -200,29 +199,15 @@ export function RegisterForm() {
           >
             Şifre
           </label>
-          <div className="relative">
-            <input
-              autoComplete="new-password"
-              className={`${INPUT_CLASS} pr-10`}
-              id="password"
-              placeholder="En az 8 karakter"
-              type={showPassword ? "text" : "password"}
-              aria-invalid={Boolean(form.formState.errors.password)}
-              {...form.register("password")}
-            />
-            <button
-              aria-label="Şifreyi göster veya gizle"
-              className="absolute right-3 top-1/2 -translate-y-1/2 text-outline hover:text-primary"
-              onClick={() => setShowPassword((current) => !current)}
-              type="button"
-            >
-              {showPassword ? (
-                <EyeOff className="size-4" />
-              ) : (
-                <Eye className="size-4" />
-              )}
-            </button>
-          </div>
+          <PasswordInput
+            toggleClassName="text-outline hover:text-primary"
+            autoComplete="new-password"
+            className={INPUT_CLASS}
+            id="password"
+            placeholder="En az 8 karakter"
+            aria-invalid={Boolean(form.formState.errors.password)}
+            {...form.register("password")}
+          />
           <FieldError message={form.formState.errors.password?.message} />
         </div>
         <div className="flex flex-col gap-1.5">
@@ -232,29 +217,15 @@ export function RegisterForm() {
           >
             Şifre Tekrarı
           </label>
-          <div className="relative">
-            <input
-              autoComplete="new-password"
-              className={`${INPUT_CLASS} pr-10`}
-              id="password_confirmation"
-              placeholder="••••••••"
-              type={showConfirm ? "text" : "password"}
-              aria-invalid={Boolean(form.formState.errors.password_confirmation)}
-              {...form.register("password_confirmation")}
-            />
-            <button
-              aria-label="Şifreyi göster veya gizle"
-              className="absolute right-3 top-1/2 -translate-y-1/2 text-outline hover:text-primary"
-              onClick={() => setShowConfirm((current) => !current)}
-              type="button"
-            >
-              {showConfirm ? (
-                <EyeOff className="size-4" />
-              ) : (
-                <Eye className="size-4" />
-              )}
-            </button>
-          </div>
+          <PasswordInput
+            toggleClassName="text-outline hover:text-primary"
+            autoComplete="new-password"
+            className={INPUT_CLASS}
+            id="password_confirmation"
+            placeholder="••••••••"
+            aria-invalid={Boolean(form.formState.errors.password_confirmation)}
+            {...form.register("password_confirmation")}
+          />
           <FieldError
             message={form.formState.errors.password_confirmation?.message}
           />
