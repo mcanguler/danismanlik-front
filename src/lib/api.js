@@ -143,6 +143,13 @@ export const api = {
   updateCustomer(token, id, payload) {
     return request(`/v1/customers/${id}`, { method: "PUT", body: payload, token });
   },
+  updateCustomerStatus(token, id, isActive) {
+    return request(`/v1/customers/${id}/status`, {
+      method: "PATCH",
+      body: { is_active: isActive },
+      token,
+    });
+  },
   deleteCustomer(token, id) {
     return request(`/v1/customers/${id}`, { method: "DELETE", token });
   },

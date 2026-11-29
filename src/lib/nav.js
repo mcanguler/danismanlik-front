@@ -46,6 +46,28 @@ export const NAV = {
   [ROLES.ADMIN]: [
     { label: "Dashboard", href: "/dashboard/admin", icon: LayoutDashboard, bottom: true },
     {
+      label: "Müşteriler",
+      icon: Users,
+      children: [
+        {
+          label: "Tüm Müşteriler",
+          href: "/dashboard/admin/musteriler",
+          icon: Users,
+          bottom: true,
+        },
+        {
+          label: "Paket Satın Alımları",
+          href: "/dashboard/admin/paket-satin-alimlari",
+          icon: ReceiptText,
+        },
+        {
+          label: "Danışan Yorumları",
+          href: "/dashboard/admin/yorumlar",
+          icon: MessageSquareQuote,
+        },
+      ],
+    },
+    {
       label: "Randevular & Takvim",
       icon: Calendar,
       children: [
@@ -59,15 +81,9 @@ export const NAV = {
       ],
     },
     {
-      label: "Danışanlar & Hizmetler",
+      label: "Danışmanlar & Hizmetler",
       icon: HeartHandshake,
       children: [
-        {
-          label: "Müşteriler",
-          href: "/dashboard/admin/musteriler",
-          icon: Users,
-          bottom: true,
-        },
         {
           label: "Danışmanlar",
           href: "/dashboard/admin/danismanlar",
@@ -104,19 +120,14 @@ export const NAV = {
       ],
     },
     {
-      label: "Paketler & Satış",
+      label: "Paketler",
       icon: Package,
       children: [
-        { label: "Paketler", href: "/dashboard/admin/paketler", icon: PackageOpen },
+        { label: "Tüm Paketler", href: "/dashboard/admin/paketler", icon: PackageOpen },
         {
           label: "Paket Kategorileri",
           href: "/dashboard/admin/paket-kategorileri",
           icon: FolderTree,
-        },
-        {
-          label: "Paket Satın Alımları",
-          href: "/dashboard/admin/paket-satin-alimlari",
-          icon: ReceiptText,
         },
       ],
     },
@@ -165,11 +176,6 @@ export const NAV = {
           label: "Blog Yorumları",
           href: "/dashboard/admin/blog-yorumlari",
           icon: MessageSquareText,
-        },
-        {
-          label: "Danışan Yorumları",
-          href: "/dashboard/admin/yorumlar",
-          icon: MessageSquareQuote,
         },
         {
           label: "İletişim Formları",

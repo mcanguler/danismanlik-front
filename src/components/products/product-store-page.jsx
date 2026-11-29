@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
   CircleAlert,
@@ -18,6 +18,8 @@ import { isApiError } from "@/lib/query-errors";
 import { ROLES } from "@/lib/auth";
 import { useAuth } from "@/lib/auth-hooks";
 import {
+  expandListingProducts,
+  listingCartInput,
   remainingPurchaseQuantity,
   useAddCartItem,
   useCartQuery,
@@ -46,25 +48,38 @@ export function ProductStorePage({ initialProducts = [], initialCategories = [] 
   const [addingId, setAddingId] = useState(null);
   const [search, setSearch] = useState("");
   const [sort, setSort] = useState("default");
-  const [page, setPage] = useState(1);
+  const gridTopRef = useRef(null);
 
   const categorySlug = searchParams.get("category") ?? "";
+  // Sayfa numarası URL'de tutulur; yenileme ve geri/ileri aynı sayfayı açar.
+  const pageParam = Number.parseInt(searchParams.get("sayfa") ?? "1", 10);
+  const page = Number.isInteger(pageParam) && pageParam > 0 ? pageParam : 1;
   const [serverParams] = useState(categorySlug ? { category: categorySlug } : {});
   const currentParams = categorySlug ? { category: categorySlug } : {};
   const paramsMatchServer =
     JSON.stringify(currentParams) === JSON.stringify(serverParams);
 
   const buildHref = (changes) => {
-    const next = { category: categorySlug, ...changes };
+    const next = { category: categorySlug, page, ...changes };
     const params = new URLSearchParams();
     if (next.category) params.set("category", next.category);
+    if (next.page && next.page > 1) params.set("sayfa", String(next.page));
     const query = params.toString();
     return query ? `${pathname}?${query}` : pathname;
   };
 
+  const setPage = (nextPage) => {
+    router.push(buildHref({ page: nextPage }), { scroll: false });
+    gridTopRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
+
+  // Arama/sıralama değişince 1. sayfaya dönülür (geçmişe kayıt eklemeden).
+  const resetPage = () => {
+    if (page !== 1) router.replace(buildHref({ page: 1 }), { scroll: false });
+  };
+
   const selectCategory = (value) => {
-    setPage(1);
-    router.push(buildHref({ category: value || null }), { scroll: false });
+    router.push(buildHref({ category: value || null, page: 1 }), { scroll: false });
   };
 
   const onAddToCart = (product) => {
@@ -89,23 +104,9 @@ export function ProductStorePage({ initialProducts = [], initialCategories = [] 
       });
       return;
     }
-    setAddingId(product.id);
+    setAddingId(product.listing_key ?? product.id);
     addCartItem.mutate(
-      {
-        product_id: product.id,
-        quantity: 1,
-        _snapshot: {
-          unitPrice: Number(product.effective_price ?? 0),
-          product: {
-            id: product.id,
-            title: product.title,
-            slug: product.slug,
-            thumbnail: product.thumbnail,
-            max_purchase_quantity: product.max_purchase_quantity ?? null,
-            fields: product.fields ?? [],
-          },
-        },
-      },
+      listingCartInput(product),
       {
         onSuccess: () => {
           toast.add({
@@ -132,7 +133,10 @@ export function ProductStorePage({ initialProducts = [], initialCategories = [] 
   const categoriesQuery = usePublicProductCategoriesQuery({}, {
     initialData: initialCategories.length > 0 ? initialCategories : undefined,
   });
-  const products = useMemo(() => productsQuery.data ?? [], [productsQuery.data]);
+  const products = useMemo(
+    () => expandListingProducts(productsQuery.data ?? []),
+    [productsQuery.data]
+  );
   const categories = useMemo(() => categoriesQuery.data ?? [], [categoriesQuery.data]);
 
   const visible = useMemo(() => {
@@ -171,7 +175,6 @@ export function ProductStorePage({ initialProducts = [], initialCategories = [] 
   const clearAll = () => {
     setSearch("");
     setSort("default");
-    setPage(1);
     router.push(pathname, { scroll: false });
   };
 
@@ -190,7 +193,7 @@ export function ProductStorePage({ initialProducts = [], initialCategories = [] 
                 className="h-11 w-full rounded-xl border-0 bg-surface-container-low pl-10 pr-3.5 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
                 onChange={(event) => {
                   setSearch(event.target.value);
-                  setPage(1);
+                  resetPage();
                 }}
                 placeholder="Ürün ara..."
                 type="search"
@@ -201,7 +204,7 @@ export function ProductStorePage({ initialProducts = [], initialCategories = [] 
               className="h-11 rounded-xl border-0 bg-surface-container-low px-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
               onChange={(event) => {
                 setSort(event.target.value);
-                setPage(1);
+                resetPage();
               }}
               value={sort}
             >
@@ -287,11 +290,14 @@ export function ProductStorePage({ initialProducts = [], initialCategories = [] 
 
           {visible.length > 0 && (
             <>
-              <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-4">
+              <div
+                className="grid scroll-mt-28 grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-4"
+                ref={gridTopRef}
+              >
                 {pageItems.map((product) => (
                   <ProductCard
-                    adding={productsQuery.isFetching && addingId === product.id}
-                    key={product.id}
+                    adding={addCartItem.isPending && addingId === (product.listing_key ?? product.id)}
+                    key={product.listing_key ?? product.id}
                     onAddToCart={onAddToCart}
                     product={product}
                   />
@@ -301,7 +307,7 @@ export function ProductStorePage({ initialProducts = [], initialCategories = [] 
                 <div className="mt-10 flex flex-wrap items-center justify-center gap-2">
                   <Button
                     disabled={currentPage <= 1}
-                    onClick={() => setPage((current) => current - 1)}
+                    onClick={() => setPage(currentPage - 1)}
                     size="sm"
                     variant="outline"
                   >
@@ -319,7 +325,7 @@ export function ProductStorePage({ initialProducts = [], initialCategories = [] 
                   ))}
                   <Button
                     disabled={currentPage >= totalPages}
-                    onClick={() => setPage((current) => current + 1)}
+                    onClick={() => setPage(currentPage + 1)}
                     size="sm"
                     variant="outline"
                   >

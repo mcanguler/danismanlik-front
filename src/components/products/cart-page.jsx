@@ -36,7 +36,9 @@ import { useAuth } from "@/lib/auth-hooks";
 import { formatDateTimeTr, formatPrice } from "@/lib/format";
 import {
   CART_ITEM_TYPES,
+  PRODUCT_TYPES,
   cartItemSelectedFields,
+  productQuantityCap,
   remainingPurchaseQuantity,
   useApplyCartCoupon,
   useCartQuery,
@@ -138,6 +140,11 @@ function CartItem({ item, onQuantityChange, onRemove, busy, remainingQty }) {
   const unitPrice = Number(item.unit_price ?? 0);
   const total = Number(item.total ?? unitPrice * quantity);
   const selectedFields = isProduct ? cartItemSelectedFields(item) : [];
+  const isDigital = isProduct && product?.type === PRODUCT_TYPES.DIGITAL;
+  const stockCap = isProduct
+    ? productQuantityCap({ product, variation: item.variation })
+    : null;
+  const atStockLimit = stockCap != null && quantity >= stockCap;
   const atLimit = remainingQty != null && remainingQty < 1;
 
   return (
@@ -176,16 +183,29 @@ function CartItem({ item, onQuantityChange, onRemove, busy, remainingQty }) {
         <p className="mt-2 text-sm text-muted-foreground">
           Birim fiyat: {formatPrice(unitPrice)}
         </p>
-        {isProduct && remainingQty != null && (
+        {isDigital ? (
           <p className="mt-1 text-xs text-muted-foreground">
-            {atLimit
-              ? `Alım limiti: en fazla ${product?.max_purchase_quantity} adet`
-              : `Kalan alım hakkı: ${remainingQty} adet`}
+            Dijital ürünlerde adet 1 ile sınırlıdır.
           </p>
+        ) : (
+          <>
+            {isProduct && remainingQty != null && (
+              <p className="mt-1 text-xs text-muted-foreground">
+                {atLimit
+                  ? `Alım limiti: en fazla ${product?.max_purchase_quantity} adet`
+                  : `Kalan alım hakkı: ${remainingQty} adet`}
+              </p>
+            )}
+            {isProduct && atStockLimit && (
+              <p className="mt-1 text-xs text-muted-foreground">
+                Stokta {stockCap} adet var; daha fazla eklenemez.
+              </p>
+            )}
+          </>
         )}
       </div>
       <div className="flex items-center justify-between gap-4 sm:flex-col sm:items-end">
-        {isProduct ? (
+        {isProduct && !isDigital ? (
           <div className="flex items-center rounded-xl bg-canvas-cream p-1">
             <button
               aria-label="Adedi azalt"
@@ -202,7 +222,7 @@ function CartItem({ item, onQuantityChange, onRemove, busy, remainingQty }) {
             <button
               aria-label="Adedi artır"
               className="flex size-8 items-center justify-center rounded-lg text-primary hover:bg-canvas-pure disabled:opacity-50"
-              disabled={busy || atLimit}
+              disabled={busy || atLimit || atStockLimit}
               type="button"
               onClick={() => onQuantityChange(item, quantity + 1)}
             >
@@ -269,6 +289,19 @@ export function CartPage() {
 
   const handleQuantityChange = (item, quantity) => {
     if (quantity < 1) return;
+    if (item.product?.type === PRODUCT_TYPES.DIGITAL && quantity > 1) return;
+    const stockCap = productQuantityCap({
+      product: item.product,
+      variation: item.variation,
+    });
+    if (stockCap != null && quantity > stockCap) {
+      toast.add({
+        title: "Stok yetersiz",
+        description: `Bu üründen stokta ${stockCap} adet var.`,
+        type: "info",
+      });
+      return;
+    }
     const remaining = remainingPurchaseQuantity({
       product: item.product ?? { id: item.product_id, max_purchase_quantity: item.product?.max_purchase_quantity },
       cartItems: items,

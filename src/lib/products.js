@@ -107,6 +107,112 @@ export function remainingPurchaseQuantity({
   return Math.max(0, Number(limit) - purchased - inCart);
 }
 
+/**
+ * Ürün tipine ve stoğa göre tek kalemde seçilebilecek en yüksek adet.
+ * Dijital ürün: 1. Fiziksel ürün: stok (varyasyon varsa varyasyon stoğu).
+ * Stok bilinmiyorsa `null` (sınır yok; backend yine kontrol eder).
+ */
+export function productQuantityCap({ product, variation = null } = {}) {
+  if (product?.type === PRODUCT_TYPES.DIGITAL) return 1;
+  const stock = variation?.stock ?? product?.stock;
+  if (stock == null || Number.isNaN(Number(stock))) return null;
+  return Math.max(0, Number(stock));
+}
+
+/**
+ * "Varyasyonları listeleme sayfasında göster" açık ürünlerde her aktif
+ * varyasyonu ayrı bir liste kartına dönüştürür. Kart, varyasyonun fiyat ve
+ * stoğunu taşır; detay bağlantısı varyasyonu seçili açar.
+ */
+export function expandListingProducts(products = []) {
+  return products.flatMap((product) => {
+    const variations = (product.variations ?? []).filter(
+      (variation) => variation && variation.is_active !== false
+    );
+    if (
+      !product.show_variations_in_listing ||
+      product.type === PRODUCT_TYPES.DIGITAL ||
+      variations.length === 0
+    ) {
+      return [product];
+    }
+    const fieldsById = new Map(
+      (product.fields ?? []).map((field) => [String(field.id), field])
+    );
+    const baseHref = `/urunler/${product.slug || product.id}`;
+    return variations.map((variation) => {
+      const labels = (variation.options ?? [])
+        .map((option) => option.label)
+        .filter(Boolean);
+      const selectedOptions = {};
+      for (const option of variation.options ?? []) {
+        const field = fieldsById.get(String(option.product_field_id));
+        if (!field || !isOptionBasedFieldType(field.type)) continue;
+        if (field.type === PRODUCT_FIELD_TYPES.CHECKBOX) {
+          selectedOptions[field.key] = [
+            ...(selectedOptions[field.key] ?? []),
+            Number(option.id),
+          ];
+        } else {
+          selectedOptions[field.key] = Number(option.id);
+        }
+      }
+      const price = variation.price ?? product.price;
+      const effective = variation.effective_price ?? price;
+      return {
+        ...product,
+        title: labels.length > 0 ? `${product.title} - ${labels.join(" / ")}` : product.title,
+        price,
+        discount_price: variation.discount_price ?? null,
+        effective_price: effective,
+        has_discount:
+          variation.discount_price != null && Number(effective) < Number(price),
+        stock: variation.stock,
+        listing_key: `${product.id}-v${variation.id}`,
+        listing_href: `${baseHref}?varyasyon=${variation.id}`,
+        listing_variation: variation,
+        listing_selected_options:
+          Object.keys(selectedOptions).length > 0 ? selectedOptions : null,
+      };
+    });
+  });
+}
+
+/** Liste kartından sepete ekleme isteği (varyasyon kartı dahil). */
+export function listingCartInput(product) {
+  const variation = product.listing_variation ?? null;
+  return {
+    product_id: product.id,
+    quantity: 1,
+    ...(variation ? { variation_id: variation.id } : {}),
+    ...(product.listing_selected_options
+      ? { selected_options: product.listing_selected_options }
+      : {}),
+    _snapshot: {
+      unitPrice: Number(product.effective_price ?? 0),
+      product: {
+        id: product.id,
+        type: product.type,
+        title: product.title,
+        slug: product.slug,
+        thumbnail: product.thumbnail,
+        stock: product.stock ?? null,
+        max_purchase_quantity: product.max_purchase_quantity ?? null,
+        fields: product.fields ?? [],
+      },
+      variation: variation
+        ? { id: variation.id, sku: variation.sku, stock: variation.stock ?? null }
+        : null,
+    },
+  };
+}
+
+/** Stok/tip sınırı ile alım limitinden küçük olanı (null = sınırsız). */
+export function minQuantityLimit(...limits) {
+  const values = limits.filter((value) => value != null);
+  return values.length > 0 ? Math.min(...values) : null;
+}
+
 export function formatSelectedOptionValue(field, value) {
   if (value == null || value === "") return null;
   if (!isOptionBasedFieldType(field?.type)) {
@@ -260,6 +366,7 @@ export function normalizeProduct(item) {
     seo_title: item.seo_title ?? "",
     seo_description: item.seo_description ?? "",
     is_active: Boolean(item.is_active),
+    show_variations_in_listing: Boolean(item.show_variations_in_listing),
     show_in_listing:
       item.show_in_listing === undefined
         ? true
@@ -363,7 +470,11 @@ export function useUpdateProduct() {
   const token = useToken();
 
   return useMutation({
-    mutationFn: ({ id, payload }) => api.updateProduct(token, id, payload),
+    // Yanıt `{ data: {...} }` sarmalı ile gelebilir; formlar düz ürün nesnesi bekler.
+    mutationFn: async ({ id, payload }) => {
+      const response = await api.updateProduct(token, id, payload);
+      return normalizeProduct(response?.data ?? response);
+    },
     onSuccess: (_data, { id }) => {
       queryClient.invalidateQueries({ queryKey: productsQueryKey });
       queryClient.invalidateQueries({ queryKey: productDetailQueryKey(id) });
@@ -391,6 +502,35 @@ export function useAddProductGalleryImage(productId) {
     mutationFn: (formData) =>
       api.addProductGalleryImage(token, productId, formData),
     onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: productsQueryKey });
+    },
+  });
+}
+
+/**
+ * Ürün oluşturulurken sıraya alınan galeri görsellerini, seçilen sırayla
+ * (sort_order) tek tek yükler. Başarısız dosyaların adlarını döndürür.
+ */
+export function useUploadProductGallery() {
+  const queryClient = useQueryClient();
+  const token = useToken();
+
+  return useMutation({
+    mutationFn: async ({ productId, files }) => {
+      const failed = [];
+      for (const [index, file] of files.entries()) {
+        const formData = new FormData();
+        formData.append("image", file);
+        formData.append("sort_order", String(index));
+        try {
+          await api.addProductGalleryImage(token, productId, formData);
+        } catch {
+          failed.push(file.name);
+        }
+      }
+      return { failed };
+    },
+    onSettled: () => {
       queryClient.invalidateQueries({ queryKey: productsQueryKey });
     },
   });

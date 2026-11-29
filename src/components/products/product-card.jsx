@@ -7,6 +7,7 @@ import { LoaderCircle, Package, Store } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { formatPrice } from "@/lib/format";
+import { listingCartInput } from "@/lib/products";
 import { useAddToCart } from "@/components/marketing/use-add-to-cart";
 
 function excerpt(text, maxLength = 110) {
@@ -34,6 +35,13 @@ function ProductMedia({ alt, src, className }) {
       )}
     </div>
   );
+}
+
+function discountRate(product) {
+  const price = Number(product.price ?? 0);
+  const effective = Number(product.effective_price ?? 0);
+  if (!product.has_discount || !(price > 0) || !(effective < price)) return 0;
+  return Math.round(((price - effective) / price) * 100);
 }
 
 function PriceTag({ product, large = false }) {
@@ -69,30 +77,16 @@ function PriceTag({ product, large = false }) {
 export function ProductCard({ product, onAddToCart, adding = false }) {
   const { addToCart, isPending } = useAddToCart();
   const busy = adding || isPending;
-  const href = `/urunler/${product.slug || product.id}`;
+  const href = product.listing_href ?? `/urunler/${product.slug || product.id}`;
+  const rate = discountRate(product);
 
   const handleAdd = () => {
     if (onAddToCart) {
       onAddToCart(product);
       return;
     }
-    addToCart(
-      { product_id: product.id, quantity: 1 },
-      {
-        title: product.title,
-        snapshot: {
-          unitPrice: Number(product.effective_price ?? 0),
-          product: {
-            id: product.id,
-            title: product.title,
-            slug: product.slug,
-            thumbnail: product.thumbnail,
-            max_purchase_quantity: product.max_purchase_quantity ?? null,
-            fields: product.fields ?? [],
-          },
-        },
-      }
-    );
+    const { _snapshot: snapshot, ...payload } = listingCartInput(product);
+    addToCart(payload, { title: product.title, snapshot });
   };
 
   return (
@@ -101,7 +95,7 @@ export function ProductCard({ product, onAddToCart, adding = false }) {
         <ProductMedia alt={product.title} className="h-full rounded-none" src={product.thumbnail} />
         {product.has_discount && (
           <span className="absolute left-3 top-3 rounded-full bg-accent-gold px-2.5 py-0.5 font-label-sm text-label-sm font-bold text-primary shadow-sm">
-            İndirimli
+            {rate > 0 ? `%${rate} İndirim` : "İndirimli"}
           </span>
         )}
       </Link>

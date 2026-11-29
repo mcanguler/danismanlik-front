@@ -18,11 +18,18 @@ import {
   ShoppingBag,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Switch } from "@/components/ui/switch";
+import { StatusBadge } from "@/components/ui/status-badge";
+import { toast } from "@/components/ui/toast";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { AppointmentStatusBadge } from "@/components/appointments/appointment-status-badge";
 import { ApiError } from "@/lib/api";
 import { formatDateLabel, formatTimeLabel } from "@/lib/appointments";
-import { ADDRESS_TYPE_LABELS, useCustomerDetailQuery } from "@/lib/customers";
+import {
+  ADDRESS_TYPE_LABELS,
+  useCustomerDetailQuery,
+  useUpdateCustomerStatus,
+} from "@/lib/customers";
 import { formatDateTimeTr, formatPrice } from "@/lib/format";
 import {
   normalizeOrder,
@@ -400,6 +407,7 @@ function CourseRow({ course }) {
 
 export function CustomerDetailPage({ id }) {
   const query = useCustomerDetailQuery(id);
+  const statusMutation = useUpdateCustomerStatus();
   const [now] = useState(() => Date.now());
   const detail = query.data;
 
@@ -479,6 +487,30 @@ export function CustomerDetailPage({ id }) {
     },
   ];
 
+  const isActive = detail.is_active !== false;
+  const handleStatusChange = (checked) => {
+    statusMutation.mutate(
+      { id, isActive: checked },
+      {
+        onSuccess: () => {
+          toast.add({
+            title: checked ? "Müşteri aktif yapıldı" : "Müşteri pasif yapıldı",
+            description: checked
+              ? undefined
+              : "Müşteri artık giriş yapamaz; açık oturumları kapatıldı.",
+            type: "success",
+          });
+        },
+        onError: (error) =>
+          toast.add({
+            title: "Durum güncellenemedi",
+            description: error instanceof ApiError ? error.message : "Beklenmeyen bir hata oluştu",
+            type: "error",
+          }),
+      }
+    );
+  };
+
   return (
     <div className="w-full flex-1 px-4 py-6">
       <div className="mb-4">
@@ -489,17 +521,36 @@ export function CustomerDetailPage({ id }) {
           ← Müşteriler
         </Link>
         <div className="mt-2 flex flex-wrap items-center justify-between gap-3">
-          <h1 className="text-xl font-semibold tracking-tight">
-            {profile?.name ?? "Müşteri Detayı"}
-          </h1>
-          <Button
-            className="h-10"
-            render={<Link href={`${LIST_PATH}/${id}/duzenle`} />}
-            variant="outline"
-          >
-            <Pencil className="size-4" />
-            Düzenle
-          </Button>
+          <div className="flex flex-wrap items-center gap-2">
+            <h1 className="text-xl font-semibold tracking-tight">
+              {profile?.name ?? "Müşteri Detayı"}
+            </h1>
+            <StatusBadge active={isActive} />
+          </div>
+          <div className="flex flex-wrap items-center gap-3">
+            <label
+              className="flex h-10 items-center gap-2 rounded-lg border px-3 text-sm"
+              htmlFor="customer_is_active"
+            >
+              <span className="text-muted-foreground">
+                {isActive ? "Aktif" : "Pasif"}
+              </span>
+              <Switch
+                checked={isActive}
+                disabled={statusMutation.isPending}
+                id="customer_is_active"
+                onCheckedChange={handleStatusChange}
+              />
+            </label>
+            <Button
+              className="h-10"
+              render={<Link href={`${LIST_PATH}/${id}/duzenle`} />}
+              variant="outline"
+            >
+              <Pencil className="size-4" />
+              Düzenle
+            </Button>
+          </div>
         </div>
       </div>
 

@@ -30,6 +30,7 @@ export function normalizeCustomer(item) {
     email: item.user?.email ?? item.email ?? "",
     addresses,
     addressesCount: addresses.length || item.addresses_count || 0,
+    is_active: item.is_active !== false,
   };
 }
 
@@ -154,6 +155,19 @@ export function useDeleteCustomer() {
 
   return useMutation({
     mutationFn: (id) => api.deleteCustomer(token, id),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: customersQueryKey });
+    },
+  });
+}
+/** Müşteriyi aktif/pasif yapar. Pasif müşteri giriş yapamaz. */
+export function useUpdateCustomerStatus() {
+  const queryClient = useQueryClient();
+  const token = useToken();
+
+  return useMutation({
+    mutationFn: ({ id, isActive }) =>
+      api.updateCustomerStatus(token, id, isActive),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: customersQueryKey });
     },

@@ -66,13 +66,46 @@ export function hasGuestCartItems() {
   return readItems().length > 0;
 }
 
+const DIGITAL = "DIGITAL";
+
+function isDigitalItem(item) {
+  return item?.product?.type === DIGITAL;
+}
+
+/** Fiziksel üründe stok (varyasyon > ürün); bilinmiyorsa null. */
+function stockCap(item) {
+  const stock = item?.variation?.stock ?? item?.product?.stock;
+  return stock == null || Number.isNaN(Number(stock)) ? null : Number(stock);
+}
+
 export function addGuestCartItem(payload, snapshot = {}) {
   const items = readItems();
   const quantity = Math.max(1, Number(payload.quantity ?? 1));
   const key = identityKey(payload);
   const existing = items.find((item) => item.__key === key);
+
+  if (snapshot.product?.type === DIGITAL) {
+    const alreadyInCart = items.some(
+      (item) => String(item.product_id) === String(payload.product_id)
+    );
+    if (alreadyInCart || quantity > 1) {
+      throw new ApiError(
+        "Dijital ürünlerden sepete yalnızca 1 adet eklenebilir.",
+        422,
+        { quantity: ["Dijital ürünlerden sepete yalnızca 1 adet eklenebilir."] }
+      );
+    }
+  }
+
   if (existing) {
-    existing.quantity = Number(existing.quantity ?? 1) + quantity;
+    const nextQuantity = Number(existing.quantity ?? 1) + quantity;
+    const cap = stockCap(existing);
+    if (cap != null && nextQuantity > cap) {
+      throw new ApiError("İstenen adet mevcut stoku aşıyor.", 422, {
+        quantity: ["İstenen adet mevcut stoku aşıyor."],
+      });
+    }
+    existing.quantity = nextQuantity;
     existing.total = Number(existing.unit_price ?? 0) * existing.quantity;
     writeItems(items);
     return existing;
@@ -104,7 +137,15 @@ export function updateGuestCartItem(id, quantity) {
   if (!item) return;
   // Ürün dışındaki öğelerde (eğitim, paket, randevu) adet sunucuda sabit 1'dir.
   const isProduct = item.product_id != null;
-  item.quantity = isProduct ? Math.max(1, Number(quantity ?? 1)) : 1;
+  let next = isProduct ? Math.max(1, Number(quantity ?? 1)) : 1;
+  if (isDigitalItem(item)) next = 1;
+  const cap = isProduct ? stockCap(item) : null;
+  if (cap != null && next > cap) {
+    throw new ApiError("İstenen adet mevcut stoku aşıyor.", 422, {
+      quantity: ["İstenen adet mevcut stoku aşıyor."],
+    });
+  }
+  item.quantity = next;
   item.total = Number(item.unit_price ?? 0) * item.quantity;
   writeItems(items);
 }

@@ -1,4 +1,3 @@
-/* eslint-disable @next/next/no-img-element */
 "use client";
 
 import { useMemo, useState } from "react";
@@ -11,14 +10,16 @@ import {
   Layers,
   LoaderCircle,
   Mail,
+  Minus,
   Package,
+  Plus,
   ShieldCheck,
   Store,
   Tags,
+  UserRound,
 } from "lucide-react";
 import { ServicesPageShell } from "@/components/marketing/services-page";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { cn } from "@/lib/utils";
 import { isApiError } from "@/lib/query-errors";
@@ -29,12 +30,16 @@ import {
 import { ROLES } from "@/lib/auth";
 import { useAuth } from "@/lib/auth-hooks";
 import { ProductCard } from "@/components/products/product-card";
+import { ProductImageGallery } from "@/components/products/product-image-gallery";
 import { toast } from "@/components/ui/toast";
 import { formatPrice } from "@/lib/format";
 import {
+  CART_ITEM_TYPES,
   PRODUCT_FIELD_TYPES,
   PRODUCT_TYPES,
   isOptionBasedFieldType,
+  minQuantityLimit,
+  productQuantityCap,
   remainingPurchaseQuantity,
   useAddCartItem,
   useCartQuery,
@@ -51,15 +56,6 @@ const CARD_CTA_CLASS =
 function getErrorMessage(error) {
   if (isApiError(error)) return error.message || "Beklenmeyen bir hata oluştu";
   return "Beklenmeyen bir hata oluştu";
-}
-
-function resolveProductFromList(products, param) {
-  const value = String(param ?? "").toLowerCase();
-  return (
-    products.find((product) => String(product.slug) === value) ??
-    products.find((product) => String(product.id) === value) ??
-    null
-  );
 }
 
 function FieldInput({ field, value, onChange, isOptionAllowed }) {
@@ -159,7 +155,7 @@ function FieldInput({ field, value, onChange, isOptionAllowed }) {
   );
 }
 
-function PurchasePanel({ product, relatedCount = 0 }) {
+function PurchasePanel({ product, initialVariationId = null }) {
   const router = useRouter();
   const { status, user } = useAuth();
   const addCartItem = useAddCartItem();
@@ -215,12 +211,36 @@ function PurchasePanel({ product, relatedCount = 0 }) {
     });
   };
 
+  // Kısmi uyumluluk: yalnızca değeri seçilmiş alanlar karşılaştırılır, boş
+  // alanlar engel değildir. Seçenekleri devre dışı bırakma kararı buna göre
+  // verilir; aksi halde tüm seçimler kaldırılınca hiçbir varyasyon tam
+  // eşleşmediği için bütün seçenekler kilitleniyordu.
+  const variationCompatibleWith = (variation, values) =>
+    (variation?.options ?? []).every((option) => {
+      const field = fieldsById.get(String(option.product_field_id));
+      if (!field || !isOptionBasedFieldType(field.type)) return true;
+      const value = values[field.key];
+      const expected = String(option.id);
+      if (field.type === PRODUCT_FIELD_TYPES.CHECKBOX) {
+        if (!Array.isArray(value) || value.length === 0) return true;
+        return value.includes(expected);
+      }
+      if (value == null || value === "") return true;
+      return String(value) === expected;
+    });
+
+  // Listeden belirli bir varyasyon kartıyla gelindiyse o varyasyon seçili açılır.
+  const initialVariation = hasVariations
+    ? (variations.find(
+        (variation) => String(variation.id) === String(initialVariationId ?? "")
+      ) ?? variations[0])
+    : null;
   const [quantity, setQuantity] = useState(1);
   const [variationId, setVariationId] = useState(
-    hasVariations ? String(variations[0]?.id ?? "") : ""
+    initialVariation ? String(initialVariation.id) : ""
   );
   const [optionValues, setOptionValues] = useState(() =>
-    hasVariations ? variationToValues(variations[0]) : {}
+    initialVariation ? variationToValues(initialVariation) : {}
   );
   const [pending, setPending] = useState(false);
 
@@ -241,7 +261,7 @@ function PurchasePanel({ product, relatedCount = 0 }) {
       candidate[field.key] = String(optionId);
     }
     return variations.some((variation) =>
-      variationMatchesValues(variation, candidate)
+      variationCompatibleWith(variation, candidate)
     );
   };
 
@@ -264,27 +284,48 @@ function PurchasePanel({ product, relatedCount = 0 }) {
   const price = formatPrice(
     selectedVariation ? selectedVariation.effective_price : product.effective_price
   );
-  const originalPrice = (selectedVariation
-    ? selectedVariation.has_discount
-      ? selectedVariation.price
-      : null
-    : product.has_discount
-      ? product.price
-      : null);
+  // İndirim, normal ürün ve varyasyonda aynı kuralla fiyatlardan hesaplanır:
+  // geçerli fiyat liste fiyatından düşükse liste fiyatı üstü çizili gösterilir.
+  const priceSource = selectedVariation ?? product;
+  const currentPrice = Number(priceSource.effective_price ?? priceSource.price ?? 0);
+  const listPrice = Number(priceSource.price ?? 0);
+  const originalPrice = listPrice > 0 && currentPrice < listPrice ? listPrice : null;
+  const discountRate =
+    originalPrice && Number(originalPrice) > 0 && currentPrice < Number(originalPrice)
+      ? Math.round(((Number(originalPrice) - currentPrice) / Number(originalPrice)) * 100)
+      : 0;
 
   const stock = selectedVariation ? selectedVariation.stock : product.stock;
   const isDigital = product.type === PRODUCT_TYPES.DIGITAL;
+  const cartItems = cartQuery.data?.items ?? [];
   const remainingQty = remainingPurchaseQuantity({
     product,
-    cartItems: cartQuery.data?.items ?? [],
+    cartItems,
     orders: ordersQuery.data ?? [],
   });
-  const maxQuantity =
-    remainingQty == null
-      ? isDigital
-        ? 99
-        : Math.max(1, Number(stock ?? 0))
-      : Math.max(0, remainingQty);
+  const sameProductInCart = cartItems.filter(
+    (item) =>
+      (item.item_type ?? CART_ITEM_TYPES.PRODUCT) === CART_ITEM_TYPES.PRODUCT &&
+      String(item.product_id ?? item.product?.id) === String(product.id)
+  );
+  const digitalInCart = isDigital && sameProductInCart.length > 0;
+  // Fiziksel üründe sepetteki aynı varyasyon adedi stoktan düşülür.
+  const inCartForStock = sameProductInCart
+    .filter(
+      (item) =>
+        String(item.variation_id ?? "") === String(selectedVariation?.id ?? "")
+    )
+    .reduce((sum, item) => sum + Number(item.quantity ?? 0), 0);
+  const stockCap = productQuantityCap({ product, variation: selectedVariation });
+  const typeCap = isDigital
+    ? digitalInCart
+      ? 0
+      : 1
+    : stockCap == null
+      ? null
+      : stockCap - inCartForStock;
+  const maxQuantity = Math.max(0, minQuantityLimit(typeCap, remainingQty) ?? 99);
+  const effectiveQuantity = Math.min(quantity, Math.max(1, maxQuantity));
 
   // hasVariations ise seçenekler tamamen ve geçerli eşleşmeyle seçilmiş olmalı
   const invalidCombination = hasVariations && (
@@ -311,18 +352,6 @@ function PurchasePanel({ product, relatedCount = 0 }) {
     [product.fields, optionValues]
   );
 
-  const handleVariationChange = (value) => {
-    setVariationId(value);
-    const variation = variations.find(
-      (item) => String(item.id) === String(value)
-    );
-    // Seçilen varyasyonun option'ları otomatik işaretlenir; başka
-    // varyasyonun seçimleri kalıntı olarak bırakılmaz.
-    setOptionValues(
-      variation ? variationToValues(variation) : {}
-    );
-  };
-
   const setFieldValue = (field, value) => {
     const next = { ...optionValues, [field.key]: value };
     setOptionValues(next);
@@ -340,7 +369,7 @@ function PurchasePanel({ product, relatedCount = 0 }) {
   const buildPayload = () => {
     const payload = {
       product_id: product.id,
-      quantity,
+      quantity: isDigital ? 1 : effectiveQuantity,
     };
     if (selectedVariation) {
       payload.variation_id = selectedVariation.id;
@@ -373,12 +402,20 @@ function PurchasePanel({ product, relatedCount = 0 }) {
     ),
     product: {
       id: product.id,
+      type: product.type,
       title: product.title,
       slug: product.slug,
       thumbnail: product.thumbnail,
+      stock: product.stock ?? null,
+      max_purchase_quantity: product.max_purchase_quantity ?? null,
+      fields: product.fields ?? [],
     },
     variation: selectedVariation
-      ? { id: selectedVariation.id, sku: selectedVariation.sku }
+      ? {
+          id: selectedVariation.id,
+          sku: selectedVariation.sku,
+          stock: selectedVariation.stock ?? null,
+        }
       : null,
   });
 
@@ -413,7 +450,7 @@ function PurchasePanel({ product, relatedCount = 0 }) {
       });
       return;
     }
-    if (remainingQty != null && quantity > remainingQty) {
+    if (remainingQty != null && effectiveQuantity > remainingQty) {
       toast.add({
         title: "Alım limiti aşıldı",
         description:
@@ -453,7 +490,7 @@ function PurchasePanel({ product, relatedCount = 0 }) {
       });
       return;
     }
-    if (remainingQty != null && quantity > remainingQty) {
+    if (remainingQty != null && effectiveQuantity > remainingQty) {
       toast.add({
         title: "Alım limiti aşıldı",
         description:
@@ -529,16 +566,26 @@ function PurchasePanel({ product, relatedCount = 0 }) {
         <span className="font-label-sm text-label-sm font-semibold uppercase tracking-wider text-secondary">
           Fiyat
         </span>
-        <div className="flex items-baseline gap-2.5">
+        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
           <span className="font-headline-lg text-headline-lg font-bold text-primary">
             {price}
           </span>
           {originalPrice && (
             <span className="font-body-md text-body-md text-outline line-through">
               {formatPrice(originalPrice)}
+            </span>
+          )}
+          {discountRate > 0 && (
+            <span className="rounded-full bg-accent-gold px-2.5 py-0.5 font-label-sm text-label-sm font-bold text-primary">
+              %{discountRate} İndirim
+            </span>
+          )}
+        </div>
+        {originalPrice && Number(originalPrice) > currentPrice && (
+          <span className="font-body-sm text-body-sm font-semibold text-primary-container">
+            {formatPrice(Number(originalPrice) - currentPrice)} tasarruf edersiniz
           </span>
         )}
-      </div>
       {remainingQty != null && (
         <p className="mt-2 text-xs text-muted-foreground">
           {remainingQty < 1
@@ -546,33 +593,7 @@ function PurchasePanel({ product, relatedCount = 0 }) {
             : `Kalan alım hakkınız: ${remainingQty} adet`}
         </p>
       )}
-        {product.has_discount && (
-          <span className="w-fit rounded-full bg-accent-gold px-2.5 py-0.5 font-label-sm text-label-sm font-bold text-primary">
-            İndirimli Fiyat
-          </span>
-        )}
       </div>
-
-      {hasVariations && (
-        <div className="mt-5 flex flex-col gap-1.5">
-          <Label className="font-label-md text-label-md" htmlFor="variation_select">
-            Varyasyon
-          </Label>
-          <select
-            className="h-10 w-full rounded-lg border border-input bg-transparent px-2.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 dark:bg-input/30"
-            id="variation_select"
-            onChange={(event) => handleVariationChange(event.target.value)}
-            value={variationId}
-          >
-            {variations.map((variation) => (
-              <option key={variation.id} value={variation.id}>
-                {(variation.options ?? []).map((option) => option.label).join(" / ")}
-                {` · ${formatPrice(variation.effective_price)}`}
-              </option>
-            ))}
-          </select>
-        </div>
-      )}
 
       {(product.fields ?? []).length > 0 && (
         <div className="mt-5 flex flex-col gap-4">
@@ -603,33 +624,63 @@ function PurchasePanel({ product, relatedCount = 0 }) {
           uyumlu bir seçim yapın.
         </p>
       )}
-      <div className="mt-5 flex items-center gap-3">
-        <Label className="shrink-0 font-label-md text-label-md" htmlFor="quantity_input">
-          Adet
-        </Label>
-        <Input
-          className="h-10 w-24"
-          id="quantity_input"
-          inputMode="numeric"
-          max={Math.max(1, maxQuantity)}
-          min={1}
-          onChange={(event) => {
-            const value = Number(event.target.value);
-            const next = Number.isInteger(value) && value > 0 ? value : 1;
-            setQuantity(Math.min(next, Math.max(1, maxQuantity)));
-          }}
-          step="1"
-          type="number"
-          value={quantity}
-        />
-        {!isDigital && (
+      {isDigital ? (
+        <p className="mt-5 flex items-center gap-1.5 font-body-sm text-body-sm text-muted-foreground">
+          <CircleAlert className="size-3.5 shrink-0" />
+          {digitalInCart
+            ? "Bu dijital ürün zaten sepetinizde."
+            : "Dijital ürünlerden yalnızca 1 adet satın alınabilir."}
+        </p>
+      ) : (
+        <div className="mt-5 flex flex-wrap items-center gap-3">
+          <span className="shrink-0 font-label-md text-label-md">Adet</span>
+          <div className="flex items-center rounded-xl border border-input p-1">
+            <button
+              aria-label="Adedi azalt"
+              className="flex size-8 items-center justify-center rounded-lg text-primary hover:bg-blush-surface disabled:opacity-40"
+              disabled={effectiveQuantity <= 1}
+              onClick={() => setQuantity(Math.max(1, effectiveQuantity - 1))}
+              type="button"
+            >
+              <Minus className="size-4" />
+            </button>
+            <span
+              aria-live="polite"
+              className="min-w-10 text-center text-sm font-semibold tabular-nums text-primary"
+            >
+              {effectiveQuantity}
+            </span>
+            <button
+              aria-label="Adedi artır"
+              className="flex size-8 items-center justify-center rounded-lg text-primary hover:bg-blush-surface disabled:opacity-40"
+              disabled={effectiveQuantity >= maxQuantity}
+              onClick={() => setQuantity(Math.min(maxQuantity, effectiveQuantity + 1))}
+              type="button"
+            >
+              <Plus className="size-4" />
+            </button>
+          </div>
           <span className="font-body-sm text-body-sm text-muted-foreground">
-            {stock > 0 ? `Stok: ${stock}` : "Stokta yok"}
+            {stock > 0
+              ? inCartForStock > 0
+                ? `Stok: ${stock} (sepetinizde ${inCartForStock})`
+                : `Stok: ${stock}`
+              : "Stokta yok"}
           </span>
-        )}
-      </div>
+        </div>
+      )}
 
       <div className="mt-6 flex flex-col gap-3">
+        {digitalInCart ? (
+          <Button
+            className="h-12 w-full rounded-full text-base"
+            render={<Link href="/sepet" />}
+          >
+            <Store className="size-4" />
+            Sepete Git
+          </Button>
+        ) : (
+          <>
         <Button
           className="h-12 w-full rounded-full text-base"
           disabled={pending || invalidCombination || (!isDigital && stock <= 0) || maxQuantity < 1}
@@ -653,42 +704,72 @@ function PurchasePanel({ product, relatedCount = 0 }) {
           <ChevronRight className="size-4" />
           Hemen Satın Al
         </Button>
+          </>
+        )}
       </div>
-      <p className="mt-3 flex items-center justify-center gap-1.5 text-center font-label-sm text-label-sm text-muted-foreground">
-        <ShieldCheck className="size-3.5" />
-        Ödemeniz PayTR altyapısı ile 256-Bit SSL şifrelemeyle korunur.
-      </p>
       {isDigital && (
-        <p className="mt-2 flex items-start justify-center gap-1.5 text-center font-label-sm text-label-sm text-on-surface-variant">
-          <Mail className="mt-0.5 size-3.5 shrink-0 text-primary-container" />
-          Bu dijital ürün e-posta ile gönderilir: ödemeniz başarılı olduğunda
-          indirme bağlantısı hesabınızdaki e-posta adresine iletilir.
-        </p>
+        <div className="mt-5 overflow-hidden rounded-2xl border border-border-delicate bg-blush-surface/60">
+          <ul className="flex flex-col gap-3 p-4">
+            <li className="flex items-start gap-3">
+              <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-canvas-pure text-primary-container shadow-sm">
+                <Mail className="size-4" />
+              </span>
+              <div className="flex flex-col">
+                <span className="font-label-md text-label-md font-semibold text-primary">
+                  E-posta ile teslim
+                </span>
+                <span className="font-body-sm text-body-sm text-on-surface-variant">
+                  Satın alma sonrası ürün e-posta adresinize gönderilir.
+                </span>
+              </div>
+            </li>
+            <li className="flex items-start gap-3">
+              <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-canvas-pure text-primary-container shadow-sm">
+                <UserRound className="size-4" />
+              </span>
+              <div className="flex flex-col">
+                <span className="font-label-md text-label-md font-semibold text-primary">
+                  Hesabım&apos;dan erişim
+                </span>
+                <span className="font-body-sm text-body-sm text-on-surface-variant">
+                  Ürününüzü dilediğiniz zaman Hesabım bölümünden görüntüleyebilirsiniz.
+                </span>
+              </div>
+            </li>
+          </ul>
+          <div className="flex items-center gap-2 border-t border-border-delicate bg-canvas-pure/70 px-4 py-2.5">
+            <CircleAlert className="size-4 shrink-0 text-primary-container" />
+            <span className="font-label-sm text-label-sm font-semibold text-on-surface-variant">
+              Bu ürün iade edilemez ve değiştirilemez.
+            </span>
+          </div>
+        </div>
       )}
     </div>
   );
 }
 
-export function ProductStoreDetail({ slug, initialProduct, initialProducts = [] }) {
+export function ProductStoreDetail({
+  slug,
+  initialProduct,
+  initialProducts = [],
+  initialVariationId = null,
+}) {
   const listQuery = usePublicProductsQuery({}, {
     initialData: initialProducts.length > 0 ? initialProducts : undefined,
   });
   const products = useMemo(() => listQuery.data ?? [], [listQuery.data]);
-  const isNumericId = /^\d+$/.test(String(slug ?? ""));
-  // Listed products resolve slug -> id via the public list; hidden products
-  // (show_in_listing=false) stay reachable via a numeric direct URL, since the
-  // public detail endpoint binds by id only.
-  const productSummary = resolveProductFromList(products, slug);
-  const directProductId = isNumericId ? slug : (productSummary?.id ?? null);
+  // Detay uç noktası slug veya id kabul eder; listede gizli ürünler de açılır.
+  const slugKey = String(slug ?? "");
   const initialDetailMatches =
     initialProduct != null &&
-    directProductId != null &&
-    String(initialProduct.id) === String(directProductId);
-  const detailQuery = usePublicProductQuery(directProductId, {
-    enabled: directProductId != null,
+    (String(initialProduct.slug) === slugKey || String(initialProduct.id) === slugKey);
+  const detailQuery = usePublicProductQuery(encodeURIComponent(slugKey), {
+    enabled: slugKey !== "",
     initialData: initialDetailMatches ? initialProduct : undefined,
   });
   const product = detailQuery.data;
+  const notFound = detailQuery.isError && detailQuery.error?.status === 404;
 
   const related = useMemo(() => {
     if (!product) return [];
@@ -701,7 +782,7 @@ export function ProductStoreDetail({ slug, initialProduct, initialProducts = [] 
 
   return (
     <ServicesPageShell>
-      {(listQuery.isPending || (isNumericId && detailQuery.isPending)) && (
+      {detailQuery.isPending && (
         <div className="mx-auto w-full max-w-[1320px] px-4 py-20 sm:px-6">
           <div className="flex justify-center">
             <LoaderCircle className="size-6 animate-spin text-muted-foreground" />
@@ -709,7 +790,7 @@ export function ProductStoreDetail({ slug, initialProduct, initialProducts = [] 
         </div>
       )}
 
-      {listQuery.isSuccess && !isNumericId && !productSummary && (
+      {notFound && (
         <div className="mx-auto w-full max-w-2xl px-4 py-20 sm:px-6">
           <div className="flex flex-col items-center gap-4 rounded-3xl border border-border-delicate bg-canvas-pure px-4 py-16 text-center">
             <Package className="size-8 text-accent-gold" />
@@ -726,14 +807,9 @@ export function ProductStoreDetail({ slug, initialProduct, initialProducts = [] 
         </div>
       )}
 
-      {(productSummary || (isNumericId && product)) && (
+      {!notFound && !detailQuery.isPending && (
         <div className="py-10">
           <div className="mx-auto w-full max-w-[1320px] px-4 sm:px-6">
-            {detailQuery.isPending && (
-              <div className="flex justify-center py-16">
-                <LoaderCircle className="size-6 animate-spin text-muted-foreground" />
-              </div>
-            )}
             {detailQuery.isError && (
               <div className="flex flex-col items-center gap-3 rounded-3xl border border-border-delicate bg-canvas-pure px-4 py-14 text-center">
                 <CircleAlert className="size-7 text-destructive" />
@@ -745,43 +821,7 @@ export function ProductStoreDetail({ slug, initialProduct, initialProducts = [] 
             {product && (
               <>
                 <div className="grid grid-cols-1 gap-10 lg:grid-cols-2">
-                  <div className="flex flex-col gap-4">
-                    <div className="relative overflow-hidden rounded-3xl border border-border-delicate bg-surface-container-highest">
-                      {product.thumbnail ? (
-                        <img
-                          alt={product.title}
-                          className="aspect-square w-full object-cover"
-                          src={product.thumbnail}
-                        />
-                      ) : (
-                        <div className="flex aspect-square w-full items-center justify-center bg-blush-surface text-primary-container">
-                          <Package className="size-12" />
-                        </div>
-                      )}
-                      {product.has_discount && (
-                        <span className="absolute left-4 top-4 rounded-full bg-accent-gold px-3 py-1 font-label-sm text-label-sm font-bold text-primary shadow-sm">
-                          İndirimli
-                        </span>
-                      )}
-                    </div>
-                    {(product.gallery ?? []).length > 0 && (
-                      <div className="grid grid-cols-4 gap-3">
-                        {product.gallery.slice(0, 8).map((image) => (
-                          <div
-                            className="overflow-hidden rounded-xl border border-border-delicate bg-surface-container-highest"
-                            key={image.id}
-                          >
-                            <img
-                              alt={product.title}
-                              className="aspect-square w-full object-cover"
-                              loading="lazy"
-                              src={image.image}
-                            />
-                          </div>
-                        ))}
-                      </div>
-                    )}
-                  </div>
+                  <ProductImageGallery product={product} />
 
                   <div className="flex flex-col gap-5">
                     <div className="flex flex-wrap items-center gap-2">
@@ -791,9 +831,8 @@ export function ProductStoreDetail({ slug, initialProduct, initialProducts = [] 
                           {product.category.name}
                         </span>
                       )}
-                      <span className="rounded-full bg-muted px-3 py-1 font-label-sm text-label-sm text-muted-foreground">
-                        {product.type === PRODUCT_TYPES.DIGITAL ? "Dijital Ürün" : "Fiziksel Ürün"}
-                      </span>
+
+
                     </div>
                     <h1 className="font-headline-md text-headline-md font-medium leading-tight tracking-tight text-primary">
                       {product.title}
@@ -803,17 +842,12 @@ export function ProductStoreDetail({ slug, initialProduct, initialProducts = [] 
                         {product.short_description}
                       </p>
                     )}
-                    <PurchasePanel key={product.id} product={product} />
-                    <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-border-delicate bg-canvas-pure px-4 py-3 font-body-sm text-body-sm text-on-surface-variant">
-                      <span className="flex items-center gap-1.5">
-                        <ShieldCheck className="size-4 text-primary-container" />
-                        256-Bit SSL güvenli ödeme
-                      </span>
-                      <span className="flex items-center gap-1.5">
-                        <BadgeCheck className="size-4 text-primary-container" />
-                        Sipariş takibi
-                      </span>
-                    </div>
+                    <PurchasePanel
+                      initialVariationId={initialVariationId}
+                      key={product.id}
+                      product={product}
+                    />
+
                   </div>
                 </div>
 

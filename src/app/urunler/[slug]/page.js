@@ -7,30 +7,16 @@ import {
 } from "@/lib/products";
 import { buildMetadata } from "@/lib/seo";
 
-function resolveSummary(products, slug) {
-  const value = String(slug ?? "").toLowerCase();
-  return (
-    products.find((product) => String(product.slug).toLowerCase() === value) ??
-    products.find((product) => String(product.id) === value) ??
-    null
-  );
-}
-
 // generateMetadata ve sayfa aynı isteği paylaşır (istek başına tek fetch).
+// Detay uç noktası slug veya id kabul eder; böylece listede gizli
+// (show_in_listing=false) ürünler de kendi adresiyle açılır.
 const loadProductPage = cache(async (slug) => {
-  const products = await fetchPublicProducts().catch(() => []);
-  const summary = resolveSummary(products, slug);
-  if (summary) {
-    const product = await fetchPublicProduct(summary.id).catch(() => summary);
-    return { product, products };
-  }
-  // Listede olmayan (show_in_listing=false) ürünler sayısal adresle
-  // doğrudan detay uç noktasından denenir.
-  if (/^\d+$/.test(String(slug ?? ""))) {
-    const product = await fetchPublicProduct(slug).catch(() => null);
-    if (product) return { product, products };
-  }
-  return null;
+  const [product, products] = await Promise.all([
+    fetchPublicProduct(encodeURIComponent(String(slug ?? ""))).catch(() => null),
+    fetchPublicProducts().catch(() => []),
+  ]);
+  if (!product) return null;
+  return { product, products };
 });
 
 export async function generateMetadata({ params }) {
@@ -52,8 +38,9 @@ export async function generateMetadata({ params }) {
   });
 }
 
-export default async function ProductStoreDetailRoute({ params }) {
+export default async function ProductStoreDetailRoute({ params, searchParams }) {
   const { slug } = await params;
+  const { varyasyon } = (await searchParams) ?? {};
   const data = await loadProductPage(slug);
   if (!data) notFound();
 
@@ -61,6 +48,7 @@ export default async function ProductStoreDetailRoute({ params }) {
     <ProductStoreDetail
       initialProduct={data.product}
       initialProducts={data.products}
+      initialVariationId={typeof varyasyon === "string" ? varyasyon : null}
       slug={slug}
     />
   );
