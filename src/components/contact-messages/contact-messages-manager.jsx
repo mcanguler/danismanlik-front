@@ -43,6 +43,7 @@ import { toast } from "@/components/ui/toast";
 import { cn } from "@/lib/utils";
 import { formatDateTimeTr } from "@/lib/format";
 import { getQueryErrorMessage } from "@/lib/query-errors";
+import { useUrlFilters } from "@/lib/use-url-filters";
 import {
   useContactMessageQuery,
   useContactMessagesQuery,
@@ -108,9 +109,24 @@ function DetailRow({ label, value, mono = false }) {
 }
 
 export function ContactMessagesManager() {
-  const [page, setPage] = useState(1);
-  const [search, setSearch] = useState("");
-  const [readFilter, setReadFilter] = useState("");
+  // Filtreler URL ile eşlenir; panodaki "Okunmamış iletişimler" kısayolu ?is_read=0 ile açar.
+  const [urlState, setUrlState] = useUrlFilters({ page: 1, search: "", is_read: "" });
+  const { page, search, is_read: readFilter } = urlState;
+  const setPage = (next) =>
+    setUrlState((current) => ({
+      ...current,
+      page: typeof next === "function" ? next(current.page) : next,
+    }));
+  const setSearch = (value) =>
+    setUrlState((current) => ({
+      ...current,
+      search: typeof value === "function" ? value(current.search) : value,
+    }));
+  const setReadFilter = (value) =>
+    setUrlState((current) => ({
+      ...current,
+      is_read: typeof value === "function" ? value(current.is_read) : value,
+    }));
   const [detailId, setDetailId] = useState(null);
   const [deleting, setDeleting] = useState(null);
 

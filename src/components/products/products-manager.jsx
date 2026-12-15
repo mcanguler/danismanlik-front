@@ -40,6 +40,7 @@ import { ApiError } from "@/lib/api";
 import { toast } from "@/components/ui/toast";
 import { formatPrice } from "@/lib/format";
 import { getQueryErrorMessage } from "@/lib/query-errors";
+import { useUrlFilters } from "@/lib/use-url-filters";
 import {
   PRODUCT_TYPE_LABELS,
   PRODUCT_TYPES,
@@ -117,11 +118,35 @@ function ListingBadge({ listed }) {
 }
 
 export function ProductsManager() {
-  const [page, setPage] = useState(1);
-  const [search, setSearch] = useState("");
-  const [type, setType] = useState("");
-  const [categoryId, setCategoryId] = useState("");
-  const [showInListing, setShowInListing] = useState("");
+  // Filtreler URL ile eşlenir; panodaki "Düşük stoklu ürünler" kısayolu ?max_stock=5 ile açar.
+  const [urlState, setUrlState] = useUrlFilters({
+    page: 1,
+    search: "",
+    type: "",
+    category_id: "",
+    show_in_listing: "",
+    max_stock: "",
+  });
+  const {
+    page,
+    search,
+    type,
+    category_id: categoryId,
+    show_in_listing: showInListing,
+    max_stock: maxStock,
+  } = urlState;
+  const setter = (key) => (value) =>
+    setUrlState((current) => ({
+      ...current,
+      [key]: typeof value === "function" ? value(current[key]) : value,
+    }));
+  const setPage = setter("page");
+  const setSearch = setter("search");
+  const setType = setter("type");
+  const setCategoryId = setter("category_id");
+  const setShowInListing = setter("show_in_listing");
+  const clearMaxStock = () =>
+    setUrlState((current) => ({ ...current, max_stock: "", page: 1 }));
   const [deleting, setDeleting] = useState(null);
   const deleteMutation = useDeleteProduct();
 
@@ -134,6 +159,7 @@ export function ProductsManager() {
     ...(type ? { type } : {}),
     ...(categoryId ? { category_id: categoryId } : {}),
     ...(showInListing !== "" ? { show_in_listing: showInListing } : {}),
+    ...(maxStock !== "" ? { max_stock: maxStock } : {}),
   });
   const products = query.data?.items ?? [];
   const meta = query.data?.meta;
@@ -176,6 +202,19 @@ export function ProductsManager() {
       </div>
 
       <div className="mt-4 flex flex-wrap items-center gap-2">
+        {maxStock !== "" && (
+          <span className="inline-flex h-8 items-center gap-1 rounded-full bg-destructive/10 pl-3 pr-1 text-xs font-medium text-destructive">
+            Stok ≤ {maxStock} (fiziksel)
+            <button
+              aria-label="Düşük stok filtresini kaldır"
+              className="inline-flex size-6 items-center justify-center rounded-full hover:bg-destructive/15"
+              onClick={clearMaxStock}
+              type="button"
+            >
+              ×
+            </button>
+          </span>
+        )}
         <div className="relative">
           <Search className="absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
           <input

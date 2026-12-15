@@ -1,6 +1,5 @@
 "use client";
 
-import { useState } from "react";
 import Link from "next/link";
 import { CircleAlert, LoaderCircle, Plus, ReceiptText, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -22,6 +21,7 @@ import {
 import { formatDateTimeTr, formatPrice } from "@/lib/format";
 import { getQueryErrorMessage } from "@/lib/query-errors";
 import { cn } from "@/lib/utils";
+import { useUrlFilters } from "@/lib/use-url-filters";
 
 const STATUS_OPTIONS = [
   "",
@@ -46,13 +46,20 @@ function OrderStatusBadge({ status }) {
 }
 
 export function AdminOrdersManager() {
-  const [filters, setFilters] = useState({
+  // Filtreler ve sayfa URL ile eşlenir (?status=PENDING&page=2); panodaki kısayollar bu parametrelerle açar.
+  const [urlState, setUrlState] = useUrlFilters({
     search: "",
     status: "",
     created_from: "",
     created_to: "",
+    page: 1,
   });
-  const [page, setPage] = useState(1);
+  const { page, ...filters } = urlState;
+  const setPage = (next) =>
+    setUrlState((current) => ({
+      ...current,
+      page: typeof next === "function" ? next(current.page) : next,
+    }));
 
   const query = useAdminOrdersQuery({
     search: filters.search,
@@ -65,8 +72,7 @@ export function AdminOrdersManager() {
   const meta = query.data?.meta;
 
   const updateFilter = (key, value) => {
-    setFilters((current) => ({ ...current, [key]: value }));
-    setPage(1);
+    setUrlState((current) => ({ ...current, [key]: value, page: 1 }));
   };
 
   return (

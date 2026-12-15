@@ -1,15 +1,17 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { LoaderCircle, LogOut, Menu, X } from "lucide-react";
+import { ExternalLink, LoaderCircle, LogOut, Menu, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import {ROLE_LABELS, roleHomePath, ROLES} from "@/lib/auth";
 import { getBottomNav, getNav } from "@/lib/nav";
 import {marketingNavLinks, portalNavLinks} from "@/lib/marketing-nav";
 import { useAuth, useLogout } from "@/lib/auth-hooks";
+import { useSettingsQuery } from "@/lib/settings";
+import { FALLBACK_SITE_NAME, SEO_SETTING_KEYS } from "@/lib/seo";
 import { SiteFooter } from "@/components/marketing/site-footer";
 import { SiteHeader } from "@/components/marketing/site-header";
 import { BottomNav, NavList } from "@/components/layout/nav-list";
@@ -20,6 +22,8 @@ export function AppShell({ children }) {
   const router = useRouter();
   const pathname = usePathname();
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const drawerRef = useRef(null);
+  const menuButtonRef = useRef(null);
 
   const role = user?.role;
   const isPortal = role === ROLES.CUSTOMER;
@@ -27,8 +31,16 @@ export function AppShell({ children }) {
   const bottomItems = getBottomNav(role);
   const navVariant = isPortal ? "portal" : "default";
 
+  const settingsQuery = useSettingsQuery();
+  const siteName =
+    String(settingsQuery.data?.[SEO_SETTING_KEYS.siteTitle] ?? "").trim() ||
+    FALLBACK_SITE_NAME;
+
   // Sekme başlığı: aktif menü öğesi + rol bölümü + site adı
   // ("Kuponlar · Yönetim | Sümeyra Aydın Akademi & Danışmanlık")
+  // Site adı ayarlardan okunur (document.title'dan türetilmez); Next.js istemci
+  // gezinmesinde layout metadata'sını ("Panel | ...") sonradan yazdığı için
+  // <title> değişimi izlenip sayfa başlığı yeniden uygulanır.
   useEffect(() => {
     const flat = [];
     const walk = (items) =>
@@ -45,25 +57,69 @@ export function AppShell({ children }) {
     const section = role === ROLES.ADMIN ? "Yönetim" : role ? ROLE_LABELS[role] : null;
     const page =
       active && active.href !== roleHomePath(role) ? active.label : "Panel";
-    const siteName = document.title.split("|").pop()?.trim();
-    document.title = [
+    const desired = [
       [page, section].filter(Boolean).join(" · "),
-      siteName && siteName !== page ? siteName : null,
+      siteName !== page ? siteName : null,
     ]
       .filter(Boolean)
       .join(" | ");
-  }, [pathname, navItems, role]);
+
+    const apply = () => {
+      if (document.title !== desired) document.title = desired;
+    };
+    apply();
+
+    const observer = new MutationObserver(apply);
+    observer.observe(document.head, {
+      childList: true,
+      subtree: true,
+      characterData: true,
+    });
+    return () => observer.disconnect();
+  }, [pathname, navItems, role, siteName]);
 
   useEffect(() => {
     if (!drawerOpen) return;
+    const drawer = drawerRef.current;
+    const focusables = () =>
+      Array.from(
+        drawer?.querySelectorAll(
+          'a[href], button:not([disabled]), input:not([disabled]), select, textarea, [tabindex]:not([tabindex="-1"])'
+        ) ?? []
+      );
+    // Açılınca odağı çekmecedeki ilk öğeye (Menüyü kapat) taşı
+    (focusables()[0] ?? drawer)?.focus();
+
     const onKeyDown = (event) => {
-      if (event.key === "Escape") setDrawerOpen(false);
+      if (event.key === "Escape") {
+        setDrawerOpen(false);
+        return;
+      }
+      // Odak tuzağı: Tab/Shift+Tab çekmece dışına çıkmaz
+      if (event.key !== "Tab") return;
+      const items = focusables();
+      if (items.length === 0) {
+        event.preventDefault();
+        return;
+      }
+      const first = items[0];
+      const last = items[items.length - 1];
+      if (event.shiftKey && (document.activeElement === first || !drawer.contains(document.activeElement))) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && (document.activeElement === last || !drawer.contains(document.activeElement))) {
+        event.preventDefault();
+        first.focus();
+      }
     };
     document.addEventListener("keydown", onKeyDown);
     document.body.style.overflow = "hidden";
+    const opener = menuButtonRef.current;
     return () => {
       document.removeEventListener("keydown", onKeyDown);
       document.body.style.overflow = "";
+      // Kapanınca odak menüyü açan düğmeye döner
+      opener?.focus();
     };
   }, [drawerOpen]);
 
@@ -95,13 +151,13 @@ export function AppShell({ children }) {
   return (
     <div
       className={cn(
-        "min-h-dvh md:pl-64",
+        "min-h-dvh lg:pl-64",
         isPortal && "theme-velvet bg-canvas-cream"
       )}
     >
       <aside
         className={cn(
-          "fixed inset-y-0 left-0 z-30 hidden w-64 flex-col md:flex",
+          "fixed inset-y-0 left-0 z-30 hidden w-64 flex-col lg:flex",
           isPortal
             ? "border-r border-border-delicate bg-canvas-pure"
             : "border-r bg-card"
@@ -133,9 +189,10 @@ export function AppShell({ children }) {
           <div className="flex h-14 items-center border-b px-5 md:h-16">
             <Link
               href={roleHomePath(role)}
-              className="text-base font-semibold tracking-tight"
+              className="truncate text-base font-semibold tracking-tight"
+              title={`${siteName} · Panel`}
             >
-              Danışmanlık
+              {siteName}
             </Link>
           </div>
         )}
@@ -156,19 +213,53 @@ export function AppShell({ children }) {
           <Button
             variant="ghost"
             size="icon"
-            className={cn("h-10 w-10 md:hidden", isPortal && "text-primary")}
+            className={cn("h-10 w-10 lg:hidden", isPortal && "text-primary")}
+            ref={menuButtonRef}
             onClick={() => setDrawerOpen(true)}
             aria-label="Menüyü aç"
+            aria-expanded={drawerOpen}
+            aria-haspopup="dialog"
           >
             <Menu className="size-5" />
           </Button>
           <Link
             href={roleHomePath(role)}
-            className="text-base font-semibold tracking-tight md:hidden"
+            className="min-w-0 truncate text-base font-semibold tracking-tight lg:hidden"
+            title={`${siteName} · Panel`}
           >
-            Danışmanlık
+            {siteName}
           </Link>
-          <div className="ml-auto flex items-center gap-2 md:gap-3">
+          <div className="ml-auto flex shrink-0 items-center gap-2 md:gap-3">
+            {/* Mobilde kim olarak oturum açıldığını gösteren baş harf rozeti */}
+            <span
+              className={cn(
+                "flex size-9 shrink-0 items-center justify-center rounded-full text-sm font-semibold md:hidden",
+                isPortal
+                  ? "bg-blush-surface text-primary"
+                  : "bg-secondary text-secondary-foreground"
+              )}
+              role="img"
+              aria-label={`${user?.name ?? ""} · ${ROLE_LABELS[role] ?? role ?? ""}`}
+              title={`${user?.name ?? ""} · ${ROLE_LABELS[role] ?? role ?? ""}`}
+            >
+              {(user?.name ?? "?").trim().charAt(0).toLocaleUpperCase("tr")}
+            </span>
+            <a
+              href="/"
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label="Siteyi görüntüle (yeni sekmede açılır)"
+              title="Siteyi görüntüle (yeni sekmede açılır)"
+              className={cn(
+                "inline-flex h-10 items-center gap-1.5 rounded-lg px-2.5 text-sm font-medium transition-colors md:h-8",
+                isPortal
+                  ? "text-primary hover:bg-blush-surface"
+                  : "text-muted-foreground hover:bg-muted hover:text-foreground"
+              )}
+            >
+              <ExternalLink className="size-4" aria-hidden="true" />
+              <span className="hidden sm:inline">Siteyi görüntüle</span>
+            </a>
             <div className="hidden items-center gap-2 md:flex">
               <p className="text-sm font-medium">{user?.name}</p>
               <span
@@ -187,14 +278,16 @@ export function AppShell({ children }) {
               size="sm"
               onClick={handleLogout}
               disabled={logout.isPending}
-              className={cn("h-10 md:h-8", isPortal && "border-border-delicate text-primary hover:bg-blush-surface")}
+              aria-label={logout.isPending ? "Çıkış yapılıyor" : "Çıkış Yap"}
+              title="Çıkış Yap"
+              className={cn("h-11 min-w-11 sm:h-10 md:h-8 md:min-w-0", isPortal && "border-border-delicate text-primary hover:bg-blush-surface")}
             >
               {logout.isPending ? (
-                <LoaderCircle className="size-4 animate-spin" />
+                <LoaderCircle className="size-4 animate-spin" aria-hidden="true" />
               ) : (
-                <LogOut className="size-4" />
+                <LogOut className="size-4" aria-hidden="true" />
               )}
-              <span className="hidden sm:inline">
+              <span className="hidden sm:inline" aria-hidden="true">
                 {logout.isPending ? "Çıkış yapılıyor..." : "Çıkış Yap"}
               </span>
             </Button>
@@ -202,14 +295,19 @@ export function AppShell({ children }) {
         </header>
 
         {drawerOpen && (
-          <div className="fixed inset-0 z-50 md:hidden">
+          <div className="fixed inset-0 z-50 lg:hidden">
             <div
               className="absolute inset-0 bg-black/50"
               onClick={() => setDrawerOpen(false)}
             />
             <div
+              ref={drawerRef}
+              role="dialog"
+              aria-modal="true"
+              aria-label="Ana menü"
+              tabIndex={-1}
               className={cn(
-                "absolute inset-y-0 left-0 flex w-72 max-w-[85%] flex-col shadow-xl",
+                "absolute inset-y-0 left-0 flex w-72 max-w-[85%] flex-col shadow-xl outline-none",
                 isPortal ? "bg-canvas-pure" : "bg-background"
               )}
             >
@@ -219,8 +317,8 @@ export function AppShell({ children }) {
                   isPortal && "border-border-delicate"
                 )}
               >
-                <span className="text-base font-semibold tracking-tight">
-                  Danışmanlık
+                <span className="min-w-0 truncate text-base font-semibold tracking-tight">
+                  {siteName}
                 </span>
                 <Button
                   variant="ghost"

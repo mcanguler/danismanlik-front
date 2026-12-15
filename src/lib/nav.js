@@ -51,6 +51,7 @@ export const NAV = {
       children: [
         {
           label: "Tüm Müşteriler",
+          shortLabel: "Müşteriler",
           href: "/dashboard/admin/musteriler",
           icon: Users,
           bottom: true,
@@ -179,6 +180,7 @@ export const NAV = {
         },
         {
           label: "İletişim Formları",
+          shortLabel: "İletişim",
           href: "/dashboard/admin/iletisim-formlari",
           icon: Mail,
           bottom: true,
@@ -212,6 +214,7 @@ export const NAV = {
     },
     {
       label: "Randevular & Takvim",
+      shortLabel: "Randevular",
       href: "/appointments",
       icon: CalendarDays,
       bottom: true,
@@ -226,6 +229,7 @@ export const NAV = {
     { label: "Eğitimlerim", href: "/dashboard/egitimlerim", icon: GraduationCap },
     {
       label: "Profilim & Bilgilerim",
+      shortLabel: "Profilim",
       href: "/dashboard/customer/profil",
       icon: User,
       bottom: true,

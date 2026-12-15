@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import {
   CalendarDays,
   ChevronDown,
@@ -27,7 +27,7 @@ import { useCartQuery } from "@/lib/products";
 import { usePublicServiceCategoriesQuery } from "@/lib/service-categories";
 import { useHeaderMenuLinks } from "@/lib/menus";
 import { useSettingsQuery } from "@/lib/settings";
-import { roleHomePath, ROLES, ROLE_LABELS } from "@/lib/auth";
+import { loginPath, roleHomePath, ROLES, ROLE_LABELS } from "@/lib/auth";
 import { getNav } from "@/lib/nav";
 import { useAuth, useLogout } from "@/lib/auth-hooks";
 
@@ -74,7 +74,17 @@ const [mobileOpen, setMobileOpen] = useState(false);
 const [accountOpen, setAccountOpen] = useState(false);
 const accountMenuRef = useRef(null);
 const router = useRouter();
+const pathname = usePathname();
 const { status, user } = useAuth();
+  // Giriş/kayıt linkleri, kullanıcının bulunduğu sayfaya geri dönmesi için ?redirect= taşır.
+  // window yalnızca istemcide okunur; hidrasyon uyuşmazlığını önlemek için efektte hesaplanır.
+  const [loginHref, setLoginHref] = useState("/login");
+  const [registerHref, setRegisterHref] = useState("/register");
+  useEffect(() => {
+    const href = loginPath();
+    setLoginHref(href);
+    setRegisterHref(href.replace(/^\/login/, "/register"));
+  }, [pathname]);
   const logout = useLogout();
   const isAuthenticated = status === "authenticated";
   const isCustomer = user?.role === ROLES.CUSTOMER;
@@ -376,13 +386,13 @@ const { status, user } = useAuth();
               <div className="hidden items-center gap-2 sm:flex">
                 <Link
                   className="rounded-full border border-border-delicate px-4 py-2 font-label-md text-label-md text-primary transition-colors hover:bg-blush-surface"
-                  href="/login"
+                  href={loginHref}
                 >
                   Giriş Yap
                 </Link>
                 <Link
                   className="rounded-full bg-primary px-4 py-2 font-label-md text-label-md font-semibold text-on-primary transition-colors hover:bg-burgundy-light"
-                  href="/register"
+                  href={registerHref}
                 >
                   Kayıt Ol
                 </Link>
@@ -549,7 +559,7 @@ const { status, user } = useAuth();
                 <>
                   <Link
                     className="inline-flex items-center justify-center gap-2 rounded-full border border-border-delicate px-5 py-3 font-label-lg text-label-lg text-primary transition-colors hover:bg-blush-surface"
-                    href="/login"
+                    href={loginHref}
                     onClick={() => setMobileOpen(false)}
                   >
                     <User className="size-4" />
@@ -557,7 +567,7 @@ const { status, user } = useAuth();
                   </Link>
                   <Link
                     className="inline-flex items-center justify-center gap-2 rounded-full bg-primary px-5 py-3 font-label-lg text-label-lg font-semibold text-on-primary transition-colors hover:bg-burgundy-light"
-                    href="/register"
+                    href={registerHref}
                     onClick={() => setMobileOpen(false)}
                   >
                     <span>Kayıt Ol</span>

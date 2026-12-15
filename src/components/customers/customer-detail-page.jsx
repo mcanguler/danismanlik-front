@@ -49,8 +49,13 @@ function getErrorMessage(error) {
   if (error instanceof ApiError && error.status === 404) {
     return "Müşteri bulunamadı";
   }
-  if (error instanceof ApiError) return error.message;
-  return "Beklenmeyen bir hata oluştu";
+  // 5xx gövdesi teknik ayrıntı içerebilir; kullanıcıya gösterilmez.
+  if (error instanceof ApiError && error.status < 500) return error.message;
+  return "Beklenmeyen bir hata oluştu. Lütfen daha sonra tekrar deneyin.";
+}
+
+function isNotFound(error) {
+  return error instanceof ApiError && error.status === 404;
 }
 
 function parseDate(value) {
@@ -426,13 +431,30 @@ export function CustomerDetailPage({ id }) {
       <div className="w-full flex-1 px-4 py-6">
         <div className="flex flex-col items-center gap-3 rounded-xl border px-4 py-14 text-center">
           <CircleAlert className="size-8 text-muted-foreground" />
-          <p className="text-sm font-medium">Müşteri yüklenemedi</p>
-          <p className="text-sm text-muted-foreground">
-            {getErrorMessage(query.error)}
-          </p>
-          <Button variant="outline" onClick={() => query.refetch()}>
-            Tekrar Dene
-          </Button>
+          {isNotFound(query.error) ? (
+            <>
+              <p className="text-sm font-medium">Müşteri bulunamadı</p>
+              <p className="text-sm text-muted-foreground">
+                Aradığınız müşteri kaydı mevcut değil veya silinmiş olabilir.
+              </p>
+              <Link
+                className="inline-flex h-9 items-center rounded-lg border px-4 text-sm font-medium transition-colors hover:bg-muted"
+                href={LIST_PATH}
+              >
+                Müşteri listesine dön
+              </Link>
+            </>
+          ) : (
+            <>
+              <p className="text-sm font-medium">Müşteri yüklenemedi</p>
+              <p className="text-sm text-muted-foreground">
+                {getErrorMessage(query.error)}
+              </p>
+              <Button variant="outline" onClick={() => query.refetch()}>
+                Tekrar Dene
+              </Button>
+            </>
+          )}
         </div>
       </div>
     );

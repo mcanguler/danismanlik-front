@@ -31,6 +31,7 @@ import { useAuthStore } from "@/lib/auth";
 import { useConsultantsQuery } from "@/lib/consultants";
 import { useCustomersQuery } from "@/lib/customers";
 import { useConsultantServicesQuery } from "@/lib/consultant-services";
+import { useUrlFilters } from "@/lib/use-url-filters";
 import {
   APPOINTMENT_STATUS_LABELS,
   APPOINTMENT_STATUSES,
@@ -280,8 +281,9 @@ export function AdminAppointmentsManager() {
   const endSession = useAuthStore((state) => state.endSession);
 
   const [view, setView] = useState("list");
-  const [page, setPage] = useState(1);
-  const [filters, setFilters] = useState({
+  // Filtreler ve sayfa URL ile eşlenir; panodaki "Bekleyen randevular" kısayolu ?status=PENDING ile açar.
+  const [urlState, setUrlState] = useUrlFilters({
+    page: 1,
     consultant_id: "",
     customer_id: "",
     consultant_service_id: "",
@@ -291,6 +293,18 @@ export function AdminAppointmentsManager() {
     start_to: "",
     search: "",
   });
+  const { page, ...filters } = urlState;
+  const setPage = (next) =>
+    setUrlState((current) => ({
+      ...current,
+      page: typeof next === "function" ? next(current.page) : next,
+    }));
+  const setFilters = (next) =>
+    setUrlState((current) => {
+      const { page: currentPage, ...currentFilters } = current;
+      const value = typeof next === "function" ? next(currentFilters) : next;
+      return { ...value, page: currentPage };
+    });
   const [monthAnchor, setMonthAnchor] = useState(() => {
     const now = new Date();
     return new Date(now.getFullYear(), now.getMonth(), 1);

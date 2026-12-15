@@ -46,6 +46,7 @@ import { toast } from "@/components/ui/toast";
 import { cn } from "@/lib/utils";
 import { formatDateTimeTr } from "@/lib/format";
 import { getQueryErrorMessage } from "@/lib/query-errors";
+import { useUrlFilters } from "@/lib/use-url-filters";
 import {
   useAdminBlogCommentQuery,
   useAdminBlogCommentsQuery,
@@ -142,11 +143,19 @@ function DetailRow({ label, value, mono = false }) {
 }
 
 export function BlogCommentsManager() {
-  const [page, setPage] = useState(1);
-  const [searchInput, setSearchInput] = useState("");
-  const [search, setSearch] = useState("");
-  const [blogId, setBlogId] = useState("");
-  const [approvalFilter, setApprovalFilter] = useState("");
+  // Filtreler URL ile eşlenir; panodaki kısayol ?is_approved=0 ile açar.
+  const [urlState, setUrlState] = useUrlFilters({ page: 1, search: "", blog_id: "", is_approved: "" });
+  const { page, search, blog_id: blogId, is_approved: approvalFilter } = urlState;
+  const setter = (key) => (value) =>
+    setUrlState((current) => ({
+      ...current,
+      [key]: typeof value === "function" ? value(current[key]) : value,
+    }));
+  const setPage = setter("page");
+  const setSearch = setter("search");
+  const setBlogId = setter("blog_id");
+  const setApprovalFilter = setter("is_approved");
+  const [searchInput, setSearchInput] = useState(search);
   const [detailId, setDetailId] = useState(null);
   const [deleting, setDeleting] = useState(null);
 

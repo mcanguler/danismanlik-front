@@ -41,19 +41,26 @@ export const passwordSchema = z
 
 export const PASSWORD_PLACEHOLDER = "Şifrenizi girin";
 
-// refine yerine superRefine: diğer alan hataları varken de eşleşme kontrol edilir
-export function passwordsMatch(data, ctx) {
-  if (
-    data.password_confirmation &&
-    data.password !== data.password_confirmation
-  ) {
-    ctx.addIssue({
-      code: "custom",
-      message: "Şifreler eşleşmiyor",
-      path: ["password_confirmation"],
-    });
-  }
-}
+/**
+ * Şifre eşleşme kontrolü. Zod 4'te nesne düzeyindeki refine'lar, başka bir
+ * alanda hata varsa varsayılan olarak ÇALIŞMAZ. `when` ile yalnızca iki şifre
+ * alanının string olması yeterli sayılır; böylece eşleşmeme hatası diğer alan
+ * hatalarıyla aynı gönderimde gösterilir.
+ *
+ * Kullanım: schema.refine(...passwordsMatchRefine)
+ */
+export const passwordsMatchRefine = [
+  (data) =>
+    !data.password_confirmation ||
+    data.password === data.password_confirmation,
+  {
+    message: "Şifreler eşleşmiyor",
+    path: ["password_confirmation"],
+    when: (payload) =>
+      typeof payload.value?.password === "string" &&
+      typeof payload.value?.password_confirmation === "string",
+  },
+];
 
 export function PasswordRules({ value = "", className }) {
   return (

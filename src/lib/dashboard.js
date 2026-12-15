@@ -118,6 +118,7 @@ export function normalizeAdminDashboard(payload) {
       failedPayments: Number(alerts.failed_payments ?? 0),
       unreadContactMessages: Number(alerts.unread_contact_messages ?? 0),
       pendingBlogComments: Number(alerts.pending_blog_comments ?? 0),
+      lowStockThreshold: Number(alerts.low_stock_threshold ?? 5),
       lowStockProducts: asArray(alerts.low_stock_products).map((product) => ({
         id: product?.id ?? null,
         title: product?.title ?? "",
@@ -140,5 +141,8 @@ export function useAdminDashboardQuery(options = {}) {
       normalizeAdminDashboard(await api.adminDashboard(token)),
     enabled: options.enabled !== false && Boolean(token),
     staleTime: ADMIN_DASHBOARD_STALE_TIME,
+    // Pano açık kaldıkça 5 dakikada bir sessizce yenilenir (sekme arka plandayken durur).
+    refetchInterval: 5 * 60 * 1000,
+    refetchIntervalInBackground: false,
   });
 }

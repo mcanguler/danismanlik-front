@@ -6,8 +6,26 @@ import { usePathname } from "next/navigation";
 import { ChevronDown } from "lucide-react";
 import { cn } from "@/lib/utils";
 
-function isActive(pathname, href) {
+function matches(pathname, href) {
   return pathname === href || pathname.startsWith(`${href}/`);
+}
+
+/**
+ * Menüdeki tüm bağlantılar arasından yola en uzun eşleşen tek href'i döner.
+ * Böylece "/dashboard/admin" (Dashboard), alt sayfalarda alt öğeyle birlikte aktif görünmez.
+ */
+function findActiveHref(pathname, items) {
+  let best = null;
+  const walk = (list) => {
+    for (const item of list ?? []) {
+      if (item.children) walk(item.children);
+      if (item.href && matches(pathname, item.href) && (!best || item.href.length > best.length)) {
+        best = item.href;
+      }
+    }
+  };
+  walk(items);
+  return best;
 }
 
 function NavLink({ item, active, onNavigate, variant = "default", compact = false }) {
@@ -19,6 +37,7 @@ function NavLink({ item, active, onNavigate, variant = "default", compact = fals
       href={item.href}
       onClick={onNavigate}
       aria-current={active ? "page" : undefined}
+      title={item.label}
       className={cn(
         "flex items-center transition-colors",
         compact
@@ -41,10 +60,8 @@ function NavLink({ item, active, onNavigate, variant = "default", compact = fals
   );
 }
 
-function NavGroup({ item, onNavigate, pathname }) {
-  const activeInGroup = item.children.some((child) =>
-    isActive(pathname, child.href)
-  );
+function NavGroup({ item, onNavigate, pathname, activeHref }) {
+  const activeInGroup = item.children.some((child) => child.href === activeHref);
   const [toggle, setToggle] = useState({ path: pathname, open: null });
   const open = toggle.path === pathname ? (toggle.open ?? activeInGroup) : activeInGroup;
 
@@ -55,14 +72,15 @@ function NavGroup({ item, onNavigate, pathname }) {
         aria-expanded={open}
         onClick={() => setToggle({ path: pathname, open: !open })}
         className={cn(
-          "flex h-10 w-full items-center gap-3 rounded-lg px-3 text-sm font-medium transition-colors",
+          "flex min-h-10 w-full items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors",
           activeInGroup
             ? "text-foreground"
             : "text-muted-foreground hover:bg-muted/60 hover:text-foreground"
         )}
       >
         <item.icon className="size-4 shrink-0" />
-        <span className="truncate">{item.label}</span>
+        {/* Uzun grup adları ("Danışmanlar & Hizmetler") kesilmek yerine alt satıra geçer */}
+        <span className="min-w-0 text-left leading-tight">{item.label}</span>
         <ChevronDown
           className={cn(
             "ml-auto size-4 shrink-0 transition-transform",
@@ -75,7 +93,7 @@ function NavGroup({ item, onNavigate, pathname }) {
           {item.children.map((child) => (
             <NavLink
               compact
-              active={isActive(pathname, child.href)}
+              active={child.href === activeHref}
               item={child}
               key={child.href}
               onNavigate={onNavigate}
@@ -90,12 +108,14 @@ function NavGroup({ item, onNavigate, pathname }) {
 export function NavList({ items, onNavigate, variant = "default" }) {
   const pathname = usePathname();
   const isPortal = variant === "portal";
+  const activeHref = findActiveHref(pathname, items);
 
   return (
     <nav className={cn("flex flex-col", isPortal ? "gap-1.5" : "gap-1")}>
       {items.map((item) =>
         item.children ? (
           <NavGroup
+            activeHref={activeHref}
             item={item}
             key={item.label}
             onNavigate={onNavigate}
@@ -103,7 +123,7 @@ export function NavList({ items, onNavigate, variant = "default" }) {
           />
         ) : (
           <NavLink
-            active={isActive(pathname, item.href)}
+            active={item.href === activeHref}
             item={item}
             key={item.href}
             onNavigate={onNavigate}
@@ -118,6 +138,7 @@ export function NavList({ items, onNavigate, variant = "default" }) {
 export function BottomNav({ items, variant = "default" }) {
   const pathname = usePathname();
   const isPortal = variant === "portal";
+  const activeHref = findActiveHref(pathname, items);
 
   return (
     <nav
@@ -131,12 +152,14 @@ export function BottomNav({ items, variant = "default" }) {
       <div className="flex h-16 items-stretch">
         {items.map((item) => {
           const Icon = item.icon;
-          const active = isActive(pathname, item.href);
+          const active = item.href === activeHref;
           return (
             <Link
               key={item.href}
               href={item.href}
               aria-current={active ? "page" : undefined}
+              aria-label={item.label}
+              title={item.label}
               className={cn(
                 "flex min-w-0 flex-1 flex-col items-center justify-center gap-1 text-[11px] font-medium transition-colors",
                 isPortal
@@ -149,7 +172,9 @@ export function BottomNav({ items, variant = "default" }) {
               )}
             >
               <Icon className="size-5 shrink-0" />
-              <span className="max-w-full truncate px-1">{item.label}</span>
+              <span className="max-w-full truncate px-1" aria-hidden="true">
+                {item.shortLabel ?? item.label}
+              </span>
             </Link>
           );
         })}

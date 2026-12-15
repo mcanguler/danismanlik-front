@@ -14,7 +14,7 @@ import { ApiError } from "@/lib/api";
 import { readRedirectParam, roleHomePath } from "@/lib/auth";
 import {
   passwordSchema,
-  passwordsMatch,
+  passwordsMatchRefine,
   phoneSchema,
   PasswordRules,
 } from "@/lib/auth-validation";
@@ -48,7 +48,7 @@ const registerSchema = z
       message: "Devam etmek için KVKK metnini onaylamanız gerekir",
     }),
   })
-  .superRefine(passwordsMatch);
+  .refine(...passwordsMatchRefine);
 
 const FIELD_ORDER = [
   "first_name",
@@ -309,13 +309,13 @@ export function RegisterForm() {
           />
         </div>
         <div className="flex items-center gap-1">
-          {/* 44x44 dokunma alanı: kutu küçük görünür, etiket alanı büyük */}
+          {/* 48x48 (mobil) / 44x44 (masaüstü) dokunma alanı; kutu mobilde 24px, masaüstünde 20px */}
           <label
-            className="-ml-3 flex size-11 shrink-0 cursor-pointer items-center justify-center"
+            className="-ml-3 flex size-12 shrink-0 cursor-pointer items-center justify-center sm:size-11"
             htmlFor="consent"
           >
             <input
-              className="size-5 rounded accent-primary"
+              className="size-6 cursor-pointer rounded accent-primary sm:size-5"
               id="consent"
               type="checkbox"
               aria-invalid={Boolean(form.formState.errors.consent)}
@@ -325,7 +325,9 @@ export function RegisterForm() {
           </label>
           <span className="font-body-sm text-body-sm text-on-surface">
           <KvkkModalLink className="inline-flex min-h-11 items-center font-semibold text-primary underline underline-offset-2 hover:text-burgundy-light" />
-            &apos;ni okudum ve onaylıyorum.
+            <label className="cursor-pointer" htmlFor="consent">
+              &apos;ni okudum ve onaylıyorum.
+            </label>
           </span>
         </div>
         <FieldError message={form.formState.errors.consent?.message} />

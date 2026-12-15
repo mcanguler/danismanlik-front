@@ -30,7 +30,7 @@ export const SEO_SETTING_KEYS = {
   testimonialsDescription: "seo_testimonials_description",
 };
 
-const FALLBACK_SITE_NAME = "Sümeyra Aydın Akademi & Danışmanlık";
+export const FALLBACK_SITE_NAME = "Sümeyra Aydın Akademi & Danışmanlık";
 const SEO_CACHE_TTL = 60 * 1000;
 
 let seoCache = null;

@@ -21,7 +21,7 @@ import { useAuth, useLogin } from "@/lib/auth-hooks";
 import { PhoneInput, formatPhoneDisplay } from "@/components/phone-input";
 import {
   passwordSchema,
-  passwordsMatch,
+  passwordsMatchRefine,
   phoneSchema,
   PasswordRules,
   PASSWORD_PLACEHOLDER,
@@ -40,7 +40,7 @@ const resetSchema = z
     password: passwordSchema,
     password_confirmation: z.string().min(1, "Şifre tekrarı zorunludur"),
   })
-  .superRefine(passwordsMatch);
+  .refine(...passwordsMatchRefine);
 
 const INPUT_CLASS =
   "w-full h-11 rounded-xl border-0 bg-surface-container-low px-3.5 font-body-md text-body-md text-on-surface placeholder:text-outline outline-none transition-colors focus-visible:bg-surface-container focus-visible:ring-2 focus-visible:ring-ring/50 aria-invalid:ring-3 aria-invalid:ring-destructive/20";
