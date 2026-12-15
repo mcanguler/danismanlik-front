@@ -295,7 +295,7 @@ const { status, user } = useAuth();
           </nav>
           <div className="flex items-center gap-2 sm:gap-4 flex-shrink-0">
       <Link
-        className="relative flex h-9 w-9 items-center justify-center rounded-full text-on-surface-variant transition-colors hover:bg-blush-surface hover:text-primary-container"
+        className="relative flex size-11 items-center justify-center rounded-full text-on-surface-variant transition-colors hover:bg-blush-surface hover:text-primary-container"
         href="/sepet"
         aria-label="Sepet"
       >
@@ -311,7 +311,7 @@ const { status, user } = useAuth();
                 <button
                   aria-expanded={accountOpen}
                   aria-label="Hesabım"
-                  className="flex size-9 items-center justify-center rounded-full bg-primary text-on-primary transition-colors hover:bg-burgundy-light"
+                  className="flex size-11 items-center justify-center rounded-full bg-primary text-on-primary transition-colors hover:bg-burgundy-light"
                   onClick={() => setAccountOpen((open) => !open)}
                   type="button"
                 >
@@ -389,7 +389,7 @@ const { status, user } = useAuth();
               </div>
             )}
             <button
-              className="xl:hidden w-9 h-9 rounded-full flex items-center justify-center text-primary hover:bg-blush-surface transition-colors"
+              className="xl:hidden size-11 rounded-full flex items-center justify-center text-primary hover:bg-blush-surface transition-colors"
               type="button"
               aria-label="Menüyü aç"
               aria-expanded={mobileOpen}

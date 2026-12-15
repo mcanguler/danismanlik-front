@@ -12,32 +12,65 @@ import { PhoneInput } from "@/components/phone-input";
 import { KvkkModalLink } from "@/components/kvkk-modal";
 import { ApiError } from "@/lib/api";
 import { readRedirectParam, roleHomePath } from "@/lib/auth";
+import {
+  passwordSchema,
+  passwordsMatch,
+  phoneSchema,
+  PasswordRules,
+} from "@/lib/auth-validation";
 import { useAuth, useRegister } from "@/lib/auth-hooks";
 
-const phoneRegex = /^\+\d{8,15}$/;
+const NAME_MAX = 50;
+// Harf (Türkçe dahil), boşluk, tire, kesme işareti ve nokta
+const NAME_REGEX = /^[\p{L}][\p{L}\s'’.-]*$/u;
+
+function nameField(label) {
+  return z
+    .string()
+    .trim()
+    .min(1, `${label} zorunludur`)
+    .max(NAME_MAX, `${label} en fazla ${NAME_MAX} karakter olabilir`)
+    .regex(NAME_REGEX, `${label} yalnızca harf, boşluk ve tire içerebilir`);
+}
 
 const registerSchema = z
   .object({
-    first_name: z.string().min(1, "Ad zorunludur"),
-    last_name: z.string().min(1, "Soyad zorunludur"),
-    phone: z
-      .string()
-      .min(1, "Telefon numarası zorunludur")
-      .regex(phoneRegex, "Geçerli bir telefon numarası girin"),
+    first_name: nameField("Ad"),
+    last_name: nameField("Soyad"),
+    phone: phoneSchema,
     email: z.union([
       z.literal(""),
       z.string().trim().email("Geçerli bir e-posta girin"),
     ]),
-    password: z.string().min(8, "Şifre en az 8 karakter olmalıdır"),
+    password: passwordSchema,
     password_confirmation: z.string().min(1, "Şifre tekrarı zorunludur"),
     consent: z.literal(true, {
       message: "Devam etmek için KVKK metnini onaylamanız gerekir",
     }),
   })
-  .refine((data) => data.password === data.password_confirmation, {
-    message: "Şifreler eşleşmiyor",
-    path: ["password_confirmation"],
-  });
+  .superRefine(passwordsMatch);
+
+const FIELD_ORDER = [
+  "first_name",
+  "last_name",
+  "phone",
+  "email",
+  "password",
+  "password_confirmation",
+  "consent",
+];
+
+function scrollToFirstError(errors) {
+  const first = FIELD_ORDER.find((name) => errors[name]);
+  if (!first) return;
+  const el = document.getElementById(first === "consent" ? "consent" : first);
+  el?.scrollIntoView({ behavior: "smooth", block: "center" });
+  el?.focus({ preventScroll: true });
+}
+
+function isPhoneTakenError(field, message) {
+  return field === "phone" && /alınmış|zaten|taken|kullanılıyor|mevcut/i.test(message);
+}
 
 const INPUT_CLASS =
   "w-full h-11 rounded-xl border-0 bg-canvas-cream px-3.5 font-body-md text-body-md text-on-surface placeholder:text-outline outline-none transition-colors focus-visible:bg-canvas-pure focus-visible:ring-2 focus-visible:ring-ring/40 aria-invalid:ring-3 aria-invalid:ring-destructive/20";
@@ -80,9 +113,13 @@ export function RegisterForm() {
     }
   }, [register.isSuccess, user, router, redirect]);
 
+  const [phoneTaken, setPhoneTaken] = useState(false);
+  const passwordValue = form.watch("password") ?? "";
+
   useEffect(() => {
     if (!register.isError || !(register.error instanceof ApiError)) return;
     const error = register.error;
+    const fieldErrors = {};
     if (error.errors) {
       for (const [field, messages] of Object.entries(error.errors)) {
         if (
@@ -90,17 +127,32 @@ export function RegisterForm() {
             field
           )
         ) {
-          const message = Array.isArray(messages) ? messages[0] : messages;
-          form.setError(field, { message });
+          const raw = Array.isArray(messages) ? messages[0] : messages;
+          const taken = isPhoneTakenError(field, raw);
+          if (taken) setPhoneTaken(true);
+          const message = taken
+            ? "Bu telefon numarasıyla zaten bir hesap var."
+            : raw;
+          form.setError(field, { type: "server", message });
+          fieldErrors[field] = true;
         }
       }
     }
-    form.setError("root", { message: error.message });
+    // Alan altında gösterilen hatayı butonun üstünde tekrarlama
+    if (Object.keys(fieldErrors).length > 0) {
+      scrollToFirstError(fieldErrors);
+    } else {
+      form.setError("root", { message: error.message });
+    }
   }, [register.isError, register.error, form]);
 
-  const onSubmit = form.handleSubmit(({ email, ...values }) => {
-    register.mutate(email ? { ...values, email } : values);
-  });
+  const onSubmit = form.handleSubmit(
+    ({ email, ...values }) => {
+      setPhoneTaken(false);
+      register.mutate(email ? { ...values, email } : values);
+    },
+    (errors) => scrollToFirstError(errors)
+  );
 
   return (
     <div className="mx-auto w-full max-w-md rounded-2xl bg-canvas-pure p-6 shadow-md sm:p-8">
@@ -123,6 +175,7 @@ export function RegisterForm() {
               autoComplete="given-name"
               className={INPUT_CLASS}
               id="first_name"
+              maxLength={NAME_MAX}
               placeholder="Adınız"
               aria-invalid={Boolean(form.formState.errors.first_name)}
               {...form.register("first_name")}
@@ -140,6 +193,7 @@ export function RegisterForm() {
               autoComplete="family-name"
               className={INPUT_CLASS}
               id="last_name"
+              maxLength={NAME_MAX}
               placeholder="Soyadınız"
               aria-invalid={Boolean(form.formState.errors.last_name)}
               {...form.register("last_name")}
@@ -170,6 +224,25 @@ export function RegisterForm() {
             )}
           />
           <FieldError message={form.formState.errors.phone?.message} />
+          {phoneTaken && form.formState.errors.phone && (
+            <p className="text-xs text-on-surface-variant">
+              <Link
+                className="inline-flex min-h-11 items-center font-semibold text-primary underline underline-offset-2 hover:text-burgundy-light"
+                href={authHref("/login", redirect)}
+              >
+                Giriş yap
+              </Link>
+              <span className="mx-2" aria-hidden>
+                ·
+              </span>
+              <Link
+                className="inline-flex min-h-11 items-center font-semibold text-primary underline underline-offset-2 hover:text-burgundy-light"
+                href={`${authHref("/login", redirect)}${redirect ? "&" : "?"}view=forgot&phone=${encodeURIComponent(form.getValues("phone") ?? "")}`}
+              >
+                Şifremi unuttum
+              </Link>
+            </p>
+          )}
         </div>
         <div className="flex flex-col gap-1.5">
           <label
@@ -204,10 +277,15 @@ export function RegisterForm() {
             autoComplete="new-password"
             className={INPUT_CLASS}
             id="password"
-            placeholder="En az 8 karakter"
+            placeholder="Şifrenizi oluşturun"
             aria-invalid={Boolean(form.formState.errors.password)}
+            aria-describedby="password-rules"
             {...form.register("password")}
           />
+          <PasswordRules value={passwordValue} />
+          <span id="password-rules" className="sr-only">
+            En az 12 karakter; büyük harf, küçük harf, rakam ve sembol içermeli.
+          </span>
           <FieldError message={form.formState.errors.password?.message} />
         </div>
         <div className="flex flex-col gap-1.5">
@@ -222,7 +300,7 @@ export function RegisterForm() {
             autoComplete="new-password"
             className={INPUT_CLASS}
             id="password_confirmation"
-            placeholder="••••••••"
+            placeholder="Şifrenizi tekrar girin"
             aria-invalid={Boolean(form.formState.errors.password_confirmation)}
             {...form.register("password_confirmation")}
           />
@@ -230,17 +308,26 @@ export function RegisterForm() {
             message={form.formState.errors.password_confirmation?.message}
           />
         </div>
-        <label className="flex items-start gap-2.5">
-          <input
-            className="mt-0.5 size-4 shrink-0 rounded accent-primary"
-            type="checkbox"
-            {...form.register("consent")}
-          />
+        <div className="flex items-center gap-1">
+          {/* 44x44 dokunma alanı: kutu küçük görünür, etiket alanı büyük */}
+          <label
+            className="-ml-3 flex size-11 shrink-0 cursor-pointer items-center justify-center"
+            htmlFor="consent"
+          >
+            <input
+              className="size-5 rounded accent-primary"
+              id="consent"
+              type="checkbox"
+              aria-invalid={Boolean(form.formState.errors.consent)}
+              {...form.register("consent")}
+            />
+            <span className="sr-only">KVKK Aydınlatma Metni onayı</span>
+          </label>
           <span className="font-body-sm text-body-sm text-on-surface">
-          <KvkkModalLink className="font-semibold text-primary underline underline-offset-2 hover:text-burgundy-light" />
+          <KvkkModalLink className="inline-flex min-h-11 items-center font-semibold text-primary underline underline-offset-2 hover:text-burgundy-light" />
             &apos;ni okudum ve onaylıyorum.
           </span>
-        </label>
+        </div>
         <FieldError message={form.formState.errors.consent?.message} />
         <FieldError message={form.formState.errors.root?.message} />
         <button

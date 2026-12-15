@@ -27,7 +27,7 @@ import { cn } from "@/lib/utils";
 import { formatPrice, formatDateTr } from "@/lib/format";
 import { toast } from "@/components/ui/toast";
 import { ApiError } from "@/lib/api";
-import { ROLES } from "@/lib/auth";
+import { loginPath, ROLES } from "@/lib/auth";
 import { useAuth } from "@/lib/auth-hooks";
 import { useCreateOrder } from "@/lib/orders";
 import { useAddCartItem } from "@/lib/products";
@@ -257,7 +257,7 @@ function PurchasePanel({ course, hasAccess }) {
         description: "Eğitime kaydolmak için lütfen giriş yapın.",
         type: "info",
       });
-      router.push("/login");
+      router.push(loginPath());
       return;
     }
     if (!isCustomer) {

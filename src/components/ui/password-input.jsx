@@ -29,7 +29,7 @@ export function PasswordInput({
         aria-label={visible ? "Şifreyi gizle" : "Şifreyi göster"}
         aria-pressed={visible}
         className={cn(
-          "absolute right-1.5 top-1/2 flex size-8 -translate-y-1/2 items-center justify-center rounded-md text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50",
+          "absolute right-0 top-1/2 flex size-11 -translate-y-1/2 items-center justify-center rounded-md text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50",
           toggleClassName
         )}
         disabled={disabled}

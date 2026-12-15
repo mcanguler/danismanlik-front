@@ -18,6 +18,7 @@ import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/toast";
 import { cn } from "@/lib/utils";
 import { ApiError } from "@/lib/api";
+import { loginPath } from "@/lib/auth";
 import {
   formatLessonDuration,
   useCourseQuery,
@@ -155,7 +156,7 @@ function CourseError({ error }) {
         description: "Devam etmek için lütfen tekrar giriş yapın.",
         type: "info",
       });
-      router.replace("/login");
+      router.replace(loginPath());
     }
   }, [status, router]);
 

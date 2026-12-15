@@ -22,6 +22,26 @@ function getFlagEmoji(iso2) {
 // Arama boşken listenin en üstünde gösterilen ülkeler
 const PRIORITY_COUNTRIES = ["tr", "de", "nl", "gb", "us"];
 
+/**
+ * E.164 numarayı okunur biçime çevirir. mask=true ise ortadaki haneler gizlenir.
+ * "+905321234567" -> "+90 532 123 45 67" / "+90 5•• ••• 45 67"
+ */
+export function formatPhoneDisplay(phone, { mask = false } = {}) {
+  const value = normalizePhoneToE164(phone);
+  const tr = value.match(/^\+90(\d{3})(\d{3})(\d{2})(\d{2})$/);
+  if (tr) {
+    const [, a, b, c, d] = tr;
+    return mask
+      ? `+90 ${a[0]}•• ••• ${c} ${d}`
+      : `+90 ${a} ${b} ${c} ${d}`;
+  }
+  if (!value) return "";
+  if (!mask) return value;
+  return value.replace(/^(\+\d{2,3})(\d+)(\d{4})$/, (_, cc, mid, last) =>
+    `${cc} ${"•".repeat(mid.length)} ${last}`
+  );
+}
+
 export function normalizePhoneToE164(phone) {
   if (!phone) return "";
   const trimmed = String(phone).trim();

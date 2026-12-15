@@ -35,7 +35,7 @@ import {
 import { toast } from "@/components/ui/toast";
 import { SiteModal } from "@/components/ui/site-modal";
 import { api, ApiError } from "@/lib/api";
-import { ROLES } from "@/lib/auth";
+import { loginPath, ROLES } from "@/lib/auth";
 import { useAuth, useLogin, useRegister } from "@/lib/auth-hooks";
 import { PhoneInput, normalizePhoneToE164 } from "@/components/phone-input";
 import {
@@ -551,7 +551,7 @@ export function ServiceBookingWizard({ service, offerings, offeringsPending }) {
   const handleBooking = () => {
     if (!selectedOffering) return;
     if (isGuest) {
-      router.push("/login");
+      router.push(loginPath());
       return;
     }
     if (!isCustomer) return;
@@ -613,7 +613,7 @@ export function ServiceBookingWizard({ service, offerings, offeringsPending }) {
               title: "Oturumunuz sona erdi, lütfen tekrar giriş yapın.",
               type: "error",
             });
-            router.push("/login");
+            router.push(loginPath());
             return;
           }
           const fieldErrors = {};

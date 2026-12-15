@@ -18,32 +18,29 @@ import { toast } from "@/components/ui/toast";
 import { api, ApiError } from "@/lib/api";
 import { roleHomePath, readRedirectParam } from "@/lib/auth";
 import { useAuth, useLogin } from "@/lib/auth-hooks";
-import { PhoneInput } from "@/components/phone-input";
-
-const phoneRegex = /^\+\d{8,15}$/;
-
-const phoneField = z
-  .string()
-  .min(1, "Telefon numarası zorunludur")
-  .regex(phoneRegex, "Geçerli bir telefon numarası girin");
+import { PhoneInput, formatPhoneDisplay } from "@/components/phone-input";
+import {
+  passwordSchema,
+  passwordsMatch,
+  phoneSchema,
+  PasswordRules,
+  PASSWORD_PLACEHOLDER,
+} from "@/lib/auth-validation";
 
 const loginSchema = z.object({
-  phone: phoneField,
+  phone: phoneSchema,
   password: z.string().min(1, "Şifre zorunludur"),
 });
 
-const forgotSchema = z.object({ phone: phoneField });
+const forgotSchema = z.object({ phone: phoneSchema });
 
 const resetSchema = z
   .object({
     code: z.string().regex(/^\d{6}$/, "6 haneli sıfırlama kodunu girin"),
-    password: z.string().min(8, "Şifre en az 8 karakter olmalıdır"),
+    password: passwordSchema,
     password_confirmation: z.string().min(1, "Şifre tekrarı zorunludur"),
   })
-  .refine((data) => data.password === data.password_confirmation, {
-    message: "Şifreler eşleşmiyor",
-    path: ["password_confirmation"],
-  });
+  .superRefine(passwordsMatch);
 
 const INPUT_CLASS =
   "w-full h-11 rounded-xl border-0 bg-surface-container-low px-3.5 font-body-md text-body-md text-on-surface placeholder:text-outline outline-none transition-colors focus-visible:bg-surface-container focus-visible:ring-2 focus-visible:ring-ring/50 aria-invalid:ring-3 aria-invalid:ring-destructive/20";
@@ -79,6 +76,15 @@ function PhoneField({ control, name, errors, id }) {
   );
 }
 
+const RESEND_COOLDOWN_SECONDS = 60;
+
+function rateLimitSeconds(error) {
+  if (error instanceof ApiError && error.status === 429) {
+    return Math.ceil(error.retryAfter ?? RESEND_COOLDOWN_SECONDS);
+  }
+  return null;
+}
+
 function FieldError({ message }) {
   if (!message) return null;
   return <p className="text-xs text-destructive">{message}</p>;
@@ -89,10 +95,26 @@ export function LoginForm() {
   const router = useRouter();
   const { user } = useAuth();
   const [redirect] = useState(() => readRedirectParam());
-  const [view, setView] = useState("login");
+  // Kayıt ekranındaki "Şifremi unuttum" linki ?view=forgot&phone=... ile gelir
+  const [initialParams] = useState(() =>
+    typeof window === "undefined"
+      ? new URLSearchParams()
+      : new URLSearchParams(window.location.search)
+  );
+  const [view, setView] = useState(() =>
+    initialParams.get("view") === "forgot" ? "forgot" : "login"
+  );
   const [forgotStep, setForgotStep] = useState("phone");
   const [forgotPhone, setForgotPhone] = useState("");
   const [forgotNote, setForgotNote] = useState(null);
+  const [cooldown, setCooldown] = useState(0);
+  const [loginCooldown, setLoginCooldown] = useState(0);
+
+  useEffect(() => {
+    if (cooldown <= 0) return;
+    const timer = setTimeout(() => setCooldown((s) => Math.max(0, s - 1)), 1000);
+    return () => clearTimeout(timer);
+  }, [cooldown]);
 
   const form = useForm({
     resolver: zodResolver(loginSchema),
@@ -101,13 +123,15 @@ export function LoginForm() {
 
   const forgotForm = useForm({
     resolver: zodResolver(forgotSchema),
-    defaultValues: { phone: "" },
+    defaultValues: { phone: initialParams.get("phone") ?? "" },
   });
 
   const resetForm = useForm({
     resolver: zodResolver(resetSchema),
     defaultValues: { code: "", password: "", password_confirmation: "" },
   });
+
+  const resetPasswordValue = resetForm.watch("password") ?? "";
 
   const forgot = useMutation({
     mutationFn: (phone) => api.forgotPassword(phone),
@@ -124,6 +148,7 @@ export function LoginForm() {
       });
     },
     onError: (error) => {
+      let hasFieldError = false;
       if (error instanceof ApiError && error.errors) {
         for (const [field, messages] of Object.entries(error.errors)) {
           if (
@@ -133,12 +158,17 @@ export function LoginForm() {
           ) {
             const message = Array.isArray(messages) ? messages[0] : messages;
             resetForm.setError(field, { message });
+            hasFieldError = true;
           }
         }
       }
+      // Alan altında mesaj varsa aynısını butonun üstünde tekrar gösterme
+      if (hasFieldError) return;
+      const wait = rateLimitSeconds(error);
       resetForm.setError("root", {
-        message:
-          error instanceof ApiError
+        message: wait
+          ? `Çok fazla deneme yaptınız. ${wait} saniye sonra tekrar deneyin.`
+          : error instanceof ApiError
             ? error.message
             : "Şifre sıfırlanamadı. Lütfen tekrar deneyin.",
       });
@@ -155,60 +185,105 @@ export function LoginForm() {
   useEffect(() => {
     if (!login.isError || !(login.error instanceof ApiError)) return;
     const error = login.error;
+    const wait = rateLimitSeconds(error);
+    if (wait) {
+      setLoginCooldown(wait);
+      return;
+    }
+    // Kimlik hatası ("eşleşmiyor") tek mesaj olarak butonun üstünde gösterilir;
+    // alanlar yalnızca kırmızı çerçeve alır (mesaj tekrarlanmaz).
+    const fieldMessages = [];
     if (error.errors) {
       for (const [field, messages] of Object.entries(error.errors)) {
         if (field === "phone" || field === "password") {
           const message = Array.isArray(messages) ? messages[0] : messages;
-          form.setError(field, { message });
+          form.setError(field, { type: "server", message: "" });
+          fieldMessages.push(message);
         }
       }
     }
-    form.setError("root", { message: error.message });
+    form.setError("root", { message: fieldMessages[0] ?? error.message });
   }, [login.isError, login.error, form]);
 
+  useEffect(() => {
+    if (loginCooldown <= 0) return;
+    const timer = setTimeout(
+      () => setLoginCooldown((s) => Math.max(0, s - 1)),
+      1000
+    );
+    return () => clearTimeout(timer);
+  }, [loginCooldown]);
+
   const onSubmitLogin = form.handleSubmit((values) => {
+    if (loginCooldown > 0) return;
     login.mutate(values);
   });
 
   const onSubmitForgot = forgotForm.handleSubmit(({ phone }) => {
     setForgotNote(null);
-    api
-      .phoneExists(phone)
-      .then((data) => {
-        if (!data?.exists) {
+    // Gizlilik: numaranın kayıtlı olup olmadığı sorgulanmaz (hesap numaralandırma).
+    // Backend her durumda aynı genel yanıtı döner.
+    sendFirstCode(phone);
+  });
+
+  const sendFirstCode = (phone) => {
+    setForgotPhone(phone);
+    forgot.mutate(phone, {
+      onSuccess: () => {
+        resetForm.reset();
+        setCooldown(RESEND_COOLDOWN_SECONDS);
+        setForgotStep("reset");
+      },
+      onError: (error) => {
+        const wait = rateLimitSeconds(error);
+        if (wait) {
+          setCooldown(wait);
           setForgotNote(
-            "Bu numara sistemde kayıtlı görünmüyor. Yeni hesap oluşturmak için kayıt olabilirsiniz."
+            `Çok fazla deneme yapıldı. Lütfen ${wait} saniye sonra tekrar deneyin.`
           );
           return;
         }
-        setForgotPhone(phone);
-        forgot.mutate(phone, {
-          onSuccess: () => {
-            resetForm.reset();
-            setForgotStep("reset");
-          },
-          onError: () => {
-            setForgotNote(
-              "Kod gönderilemedi. Lütfen bir süre sonra tekrar deneyin."
-            );
-          },
+        setForgotNote("Kod gönderilemedi. Lütfen bir süre sonra tekrar deneyin.");
+      },
+    });
+  };
+
+  const resendCode = () => {
+    if (cooldown > 0 || forgot.isPending) return;
+    // Eski "kod geçersiz" vb. hatalar yeni kod gönderilince anlamını yitirir
+    resetForm.clearErrors();
+    forgot.mutate(forgotPhone, {
+      onSuccess: () => {
+        resetForm.setValue("code", "");
+        setCooldown(RESEND_COOLDOWN_SECONDS);
+        toast.add({
+          title: "Kod tekrar gönderildi",
+          description: `${formatPhoneDisplay(forgotPhone, { mask: true })} numarasına yeni bir sıfırlama kodu gönderildi.`,
+          type: "success",
         });
-      })
-      .catch(() => {
-        setForgotPhone(phone);
-        forgot.mutate(phone, {
-          onSuccess: () => {
-            resetForm.reset();
-            setForgotStep("reset");
-          },
-          onError: () => {
-            setForgotNote(
-              "Kod gönderilemedi. Lütfen bir süre sonra tekrar deneyin."
-            );
-          },
+      },
+      onError: (error) => {
+        const wait = rateLimitSeconds(error);
+        if (wait) {
+          setCooldown(wait);
+          toast.add({
+            title: "Çok fazla istek",
+            description: `Yeni kod için ${wait} saniye beklemeniz gerekiyor.`,
+            type: "error",
+          });
+          return;
+        }
+        toast.add({
+          title: "Kod gönderilemedi",
+          description:
+            error instanceof ApiError
+              ? error.message
+              : "Lütfen bir süre sonra tekrar deneyin.",
+          type: "error",
         });
-      });
-  });
+      },
+    });
+  };
 
   const onSubmitReset = resetForm.handleSubmit((values) => {
     reset.mutate({ phone: forgotPhone, ...values });
@@ -265,7 +340,7 @@ export function LoginForm() {
                   Şifre
                 </label>
                 <button
-                  className="font-label-sm text-label-sm text-burgundy-light hover:text-primary"
+                  className="-my-2 -mr-2 inline-flex min-h-11 items-center px-2 font-label-sm text-label-sm text-burgundy-light hover:text-primary"
                   onClick={() => {
                     const currentPhone = form.getValues("phone");
                     if (currentPhone) {
@@ -285,22 +360,28 @@ export function LoginForm() {
                 autoComplete="current-password"
                 className={INPUT_CLASS}
                 id="password"
-                placeholder="••••••••"
+                placeholder={PASSWORD_PLACEHOLDER}
                 aria-invalid={Boolean(form.formState.errors.password)}
                 {...form.register("password")}
               />
               <FieldError message={form.formState.errors.password?.message} />
             </div>
-            <FieldError message={form.formState.errors.root?.message} />
+            {loginCooldown > 0 ? (
+              <FieldError
+                message={`Çok fazla deneme yaptınız. ${loginCooldown} saniye sonra tekrar deneyin.`}
+              />
+            ) : (
+              <FieldError message={form.formState.errors.root?.message} />
+            )}
             <button
               className="mt-1 inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-primary font-label-lg text-label-lg font-semibold text-on-primary transition-colors hover:bg-burgundy-light disabled:pointer-events-none disabled:opacity-60"
-              disabled={login.isPending}
+              disabled={login.isPending || loginCooldown > 0}
               type="submit"
             >
               {login.isPending && (
                 <LoaderCircle className="size-4 animate-spin" />
               )}
-              Giriş Yap
+              {loginCooldown > 0 ? `Giriş Yap (${loginCooldown} sn)` : "Giriş Yap"}
             </button>
           </form>
           <p className="mt-5 text-center font-body-sm text-body-sm text-on-surface-variant">
@@ -352,25 +433,21 @@ export function LoginForm() {
                   <span className="font-body-sm text-body-sm text-on-surface-variant">
                     {forgotNote}
                   </span>
-                  {forgotNote.includes("kayıtlı görünmüyor") && (
-                    <Link
-                      className="ml-auto shrink-0 font-label-sm text-label-sm font-semibold text-primary hover:text-burgundy-light"
-                      href={authHref("/register", redirect)}
-                    >
-                      Kayıt Ol
-                    </Link>
-                  )}
                 </div>
               )}
               <button
                 className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-primary font-label-lg text-label-lg font-semibold text-on-primary transition-colors hover:bg-burgundy-light disabled:pointer-events-none disabled:opacity-60"
-                disabled={forgot.isPending}
+                disabled={forgot.isPending || cooldown > 0}
                 type="submit"
               >
                 {forgot.isPending && (
                   <LoaderCircle className="size-4 animate-spin" />
                 )}
-                {forgot.isPending ? "Gönderiliyor..." : "Kod Gönder"}
+                {forgot.isPending
+                  ? "Gönderiliyor..."
+                  : cooldown > 0
+                    ? `Kod Gönder (${cooldown} sn)`
+                    : "Kod Gönder"}
               </button>
             </form>
           )}
@@ -381,9 +458,18 @@ export function LoginForm() {
               onSubmit={onSubmitReset}
             >
               <p className="font-body-sm text-body-sm text-on-surface-variant">
-                Sıfırlama kodu{" "}
-                <strong className="text-primary">{forgotPhone}</strong>{" "}
-                numarasına gönderildi.
+                <strong className="whitespace-nowrap text-primary">
+                  {formatPhoneDisplay(forgotPhone, { mask: true })}
+                </strong>{" "}
+                numarası sistemde kayıtlıysa 6 haneli sıfırlama kodu SMS ile
+                gönderildi. Kod gelmezse numarayı kontrol edin ya da{" "}
+                <Link
+                  className="font-semibold text-primary underline underline-offset-2 hover:text-burgundy-light"
+                  href={authHref("/register", redirect)}
+                >
+                  yeni hesap oluşturun
+                </Link>
+                .
               </p>
               <div className="flex flex-col gap-1.5">
                 <label
@@ -429,10 +515,11 @@ export function LoginForm() {
                   autoComplete="new-password"
                   className={INPUT_CLASS}
                   id="reset-password"
-                  placeholder="En az 8 karakter"
+                  placeholder="Yeni şifrenizi girin"
                   aria-invalid={Boolean(resetForm.formState.errors.password)}
                   {...resetForm.register("password")}
                 />
+                <PasswordRules value={resetPasswordValue} />
                 <FieldError
                   message={resetForm.formState.errors.password?.message}
                 />
@@ -449,7 +536,7 @@ export function LoginForm() {
                   autoComplete="new-password"
                   className={INPUT_CLASS}
                   id="reset-password-confirmation"
-                  placeholder="••••••••"
+                  placeholder="Yeni şifrenizi tekrar girin"
                   aria-invalid={Boolean(
                     resetForm.formState.errors.password_confirmation
                   )}
@@ -474,11 +561,16 @@ export function LoginForm() {
               </button>
               <button
                 className="font-label-sm text-label-sm font-semibold text-burgundy-light hover:text-primary disabled:opacity-60"
-                disabled={forgot.isPending}
-                onClick={() => forgot.mutate(forgotPhone)}
+                disabled={forgot.isPending || cooldown > 0}
+                onClick={resendCode}
                 type="button"
+                aria-live="polite"
               >
-                {forgot.isPending ? "Gönderiliyor..." : "Kodu yeniden gönder"}
+                {forgot.isPending
+                  ? "Gönderiliyor..."
+                  : cooldown > 0
+                    ? `Kodu yeniden gönder (${cooldown} sn)`
+                    : "Kodu yeniden gönder"}
               </button>
             </form>
           )}

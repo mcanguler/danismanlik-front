@@ -3,11 +3,13 @@ export const API_BASE_URL = `${
 }/api`;
 
 export class ApiError extends Error {
-  constructor(message, status, errors = null) {
+  constructor(message, status, errors = null, retryAfter = null) {
     super(message);
     this.name = "ApiError";
     this.status = status;
     this.errors = errors;
+    // 429 yanıtlarında tekrar denemeden önce beklenecek saniye (biliniyorsa)
+    this.retryAfter = retryAfter;
   }
 }
 
@@ -45,10 +47,23 @@ async function request(path, { method = "GET", body, token, headers } = {}) {
   }
 
   if (!response.ok) {
+    // Token'lı istek 401 aldıysa oturum geçersizdir (ör. başka sekmede çıkış).
+    // Providers bu olayı dinleyip oturumu kapatır, korumalı sayfa girişe yönlenir.
+    if (response.status === 401 && token && typeof window !== "undefined") {
+      window.dispatchEvent(new CustomEvent("auth:unauthorized"));
+    }
+    let retryAfter = null;
+    if (response.status === 429) {
+      const fromBody = Number(data?.retry_after ?? data?.retryAfter);
+      const fromHeader = Number(response.headers.get("retry-after"));
+      if (Number.isFinite(fromBody) && fromBody > 0) retryAfter = fromBody;
+      else if (Number.isFinite(fromHeader) && fromHeader > 0) retryAfter = fromHeader;
+    }
     throw new ApiError(
       data?.message ?? `İstek başarısız (${response.status})`,
       response.status,
-      data?.errors ?? null
+      data?.errors ?? null,
+      retryAfter
     );
   }
 

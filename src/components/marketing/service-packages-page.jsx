@@ -23,7 +23,7 @@ import {SiteConfirmModal} from "@/components/ui/site-modal";
 import {cn} from "@/lib/utils";
 import {formatPrice} from "@/lib/format";
 import {toast} from "@/components/ui/toast";
-import {ROLES} from "@/lib/auth";
+import {loginPath, ROLES} from "@/lib/auth";
 import {useAuth} from "@/lib/auth-hooks";
 import {useCreateOrder} from "@/lib/orders";
 import {
@@ -327,7 +327,7 @@ function PurchasePanel({servicePackage}) {
                 description: "Paket satın almak için lütfen giriş yapın.",
                 type: "info",
             });
-            router.push("/login");
+            router.push(loginPath());
             return;
         }
         if (!isCustomer) {

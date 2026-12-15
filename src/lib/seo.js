@@ -62,9 +62,17 @@ export async function getSeoSettings() {
   return seo;
 }
 
+// "A | B | A" gibi tekrarlı başlıkları tekilleştirir ve site adını sona ekler.
 function resolveTitle(rawTitle, siteName) {
   if (!rawTitle) return siteName;
-  return rawTitle.includes(siteName) ? rawTitle : `${rawTitle} | ${siteName}`;
+  const parts = [...rawTitle.split("|"), siteName]
+    .map((part) => part.trim())
+    .filter(Boolean);
+  const unique = parts.filter(
+    (part, index) =>
+      parts.findIndex((p) => p.toLocaleLowerCase("tr") === part.toLocaleLowerCase("tr")) === index
+  );
+  return unique.join(" | ");
 }
 
 /**

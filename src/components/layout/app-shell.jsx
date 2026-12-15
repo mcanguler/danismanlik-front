@@ -27,6 +27,33 @@ export function AppShell({ children }) {
   const bottomItems = getBottomNav(role);
   const navVariant = isPortal ? "portal" : "default";
 
+  // Sekme başlığı: aktif menü öğesi + rol bölümü + site adı
+  // ("Kuponlar · Yönetim | Sümeyra Aydın Akademi & Danışmanlık")
+  useEffect(() => {
+    const flat = [];
+    const walk = (items) =>
+      items?.forEach((item) => {
+        if (item.href) flat.push(item);
+        walk(item.children ?? item.items);
+      });
+    walk(navItems);
+    const active = flat
+      .filter(
+        (item) => pathname === item.href || pathname.startsWith(`${item.href}/`)
+      )
+      .sort((a, b) => b.href.length - a.href.length)[0];
+    const section = role === ROLES.ADMIN ? "Yönetim" : role ? ROLE_LABELS[role] : null;
+    const page =
+      active && active.href !== roleHomePath(role) ? active.label : "Panel";
+    const siteName = document.title.split("|").pop()?.trim();
+    document.title = [
+      [page, section].filter(Boolean).join(" · "),
+      siteName && siteName !== page ? siteName : null,
+    ]
+      .filter(Boolean)
+      .join(" | ");
+  }, [pathname, navItems, role]);
+
   useEffect(() => {
     if (!drawerOpen) return;
     const onKeyDown = (event) => {

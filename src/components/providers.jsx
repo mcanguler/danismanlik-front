@@ -2,7 +2,7 @@
 
 import { useEffect } from "react";
 import { QueryClient, QueryClientProvider, useQueryClient } from "@tanstack/react-query";
-import { readToken, useAuthStore } from "@/lib/auth";
+import { readToken, TOKEN_KEY, useAuthStore } from "@/lib/auth";
 import { ApiError } from "@/lib/api";
 import { useAuth, useUserQuery } from "@/lib/auth-hooks";
 import { hasGuestCartItems, mergeGuestCartToServer } from "@/lib/guest-cart";
@@ -46,6 +46,37 @@ function AuthBootstrap() {
       setStatus("unauthenticated");
     }
   }, [userQuery.isError, userQuery.error, endSession, setStatus]);
+
+  // Oturum başka yerde sonlandıysa (401 ya da başka sekmede çıkış) temizle.
+  // status "unauthenticated" olunca RequireAuth/RequireRole girişe yönlendirir.
+  useEffect(() => {
+    const handleUnauthorized = () => {
+      if (!useAuthStore.getState().token) return;
+      endSession();
+      queryClient.clear();
+      toast.add({
+        title: "Oturumunuz sona erdi",
+        description: "Devam etmek için lütfen tekrar giriş yapın.",
+        type: "info",
+      });
+    };
+    const handleStorage = (event) => {
+      if (event.key !== TOKEN_KEY) return;
+      if (!event.newValue) {
+        handleUnauthorized();
+      } else if (event.newValue !== useAuthStore.getState().token) {
+        // Başka sekmede farklı hesapla giriş yapıldı
+        setToken(event.newValue);
+        queryClient.invalidateQueries();
+      }
+    };
+    window.addEventListener("auth:unauthorized", handleUnauthorized);
+    window.addEventListener("storage", handleStorage);
+    return () => {
+      window.removeEventListener("auth:unauthorized", handleUnauthorized);
+      window.removeEventListener("storage", handleStorage);
+    };
+  }, [endSession, setToken, queryClient]);
 
   useEffect(() => {
     if (userQuery.isSuccess && userQuery.data) {

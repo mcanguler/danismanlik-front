@@ -32,6 +32,27 @@ export function readRedirectParam() {
   return null;
 }
 
+// Giriş sayfası yolunu, dönülecek adresi ?redirect= ile ekleyerek üretir.
+// target verilmezse mevcut sayfa (path + query + hash) kullanılır.
+export function loginPath(target) {
+  let path = target;
+  if (path === undefined && typeof window !== "undefined") {
+    const { pathname, search, hash } = window.location;
+    path = `${pathname}${search}${hash}`;
+  }
+  if (
+    !path ||
+    !path.startsWith("/") ||
+    path.startsWith("//") ||
+    path === "/" ||
+    path.startsWith("/login") ||
+    path.startsWith("/register")
+  ) {
+    return "/login";
+  }
+  return `/login?redirect=${encodeURIComponent(path)}`;
+}
+
 export function readToken() {
   if (typeof window === "undefined") return null;
   return window.localStorage.getItem(TOKEN_KEY);

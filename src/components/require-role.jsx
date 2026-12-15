@@ -3,7 +3,7 @@
 import { useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/lib/auth-hooks";
-import { roleHomePath } from "@/lib/auth";
+import { loginPath, roleHomePath } from "@/lib/auth";
 import { FullPageSpinner } from "@/components/require-auth";
 
 export function RequireRole({ role, roles, children }) {
@@ -12,7 +12,7 @@ export function RequireRole({ role, roles, children }) {
 
   useEffect(() => {
     if (status === "unauthenticated") {
-      router.replace("/login");
+      router.replace(loginPath());
       return;
     }
     if (status === "authenticated") {
