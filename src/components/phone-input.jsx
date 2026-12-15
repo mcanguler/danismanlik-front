@@ -19,6 +19,9 @@ function getFlagEmoji(iso2) {
       );
 }
 
+// Arama boşken listenin en üstünde gösterilen ülkeler
+const PRIORITY_COUNTRIES = ["tr", "de", "nl", "gb", "us"];
+
 export function normalizePhoneToE164(phone) {
   if (!phone) return "";
   const trimmed = String(phone).trim();
@@ -65,8 +68,8 @@ export function PhoneInput({
     onChange: (data) => {
       onChange?.(data.phone);
     },
-    // Input alanında ülke kodunun düzenlenebilmesini sağlar (+90, +1 vs.)
-    disableDialCodeAndPrefix: false,
+    // Ülke kodu sadece soldaki prefix butonunda; input yalnızca ulusal numarayı gösterir
+    disableDialCodeAndPrefix: true,
   });
 
   // Ülke listesini parse ediyoruz
@@ -74,9 +77,64 @@ export function PhoneInput({
     return defaultCountries.map((c) => parseCountry(c));
   }, []);
 
+  // "+49..." / "0049..." ile başlayan girdiden ülkeyi bul (en uzun alan kodu eşleşmesi)
+  const detectCountry = (digits) => {
+    let best = null;
+    for (const c of parsedCountries) {
+      if (!digits.startsWith(c.dialCode)) continue;
+      if (
+        !best ||
+        c.dialCode.length > best.dialCode.length ||
+        (c.dialCode.length === best.dialCode.length &&
+          (c.priority ?? 0) < (best.priority ?? 0))
+      ) {
+        best = c;
+      }
+    }
+    return best;
+  };
+
+  const handleInputChange = (event) => {
+    const raw = event.target.value;
+    const trimmed = raw.trim();
+
+    // Uluslararası formatta yazıldı/yapıştırıldı: ülkeyi otomatik değiştir
+    if (/^(\+|00)/.test(trimmed)) {
+      const digits = trimmed.replace(/\D/g, "").replace(/^00/, "");
+      const match = digits ? detectCountry(digits) : null;
+      if (match) {
+        if (match.iso2 !== country.iso2) setCountry(match.iso2);
+        onChange?.(`+${digits}`);
+        return;
+      }
+    }
+
+    // Türkiye'de alışkanlık: "0532..." -> baştaki trunk 0'ı at (İtalya hariç)
+    if (country.iso2 !== "it" && /^\s*0/.test(raw)) {
+      event.target.value = raw.replace(/^\s*0+/, "");
+    }
+    handlePhoneValueChange(event);
+  };
+
+  const placeholderExample = useMemo(() => {
+    if (country.iso2 === "tr") return "532 123 45 67";
+    if (typeof country.format === "string") {
+      return country.format.replace(/^\+?\.*\s*/, "").replace(/\./g, "0");
+    }
+    return "";
+  }, [country]);
+
   // Arama filtresi (Ülke adı, ISO kodu veya alan kodu)
   const filteredCountries = useMemo(() => {
-    if (!searchQuery.trim()) return parsedCountries;
+    if (!searchQuery.trim()) {
+      const top = PRIORITY_COUNTRIES.map((iso) =>
+        parsedCountries.find((c) => c.iso2 === iso)
+      ).filter(Boolean);
+      return [
+        ...top,
+        ...parsedCountries.filter((c) => !PRIORITY_COUNTRIES.includes(c.iso2)),
+      ];
+    }
     const q = searchQuery.toLowerCase().trim();
     return parsedCountries.filter((c) => {
       const nameMatch = c.name.toLowerCase().includes(q);
@@ -107,10 +165,16 @@ export function PhoneInput({
   const handleSelectCountry = (iso2) => {
     setCountry(iso2);
     closeMenu();
+    setTimeout(() => inputRef.current?.focus(), 0);
   };
 
   return (
-      <div className={cn("relative flex w-full items-stretch gap-1.5", className)}>
+      <div
+          className={cn(
+              "relative flex w-full items-stretch rounded-xl transition-shadow focus-within:ring-2 focus-within:ring-ring/40",
+              className
+          )}
+      >
         {/* Arama Yapılabilir Ülke Seçim Butonu ve Menüsü */}
         {/* flex: buton, telefon alanının yüksekliğine kendiliğinden uzar */}
         <div className="relative flex shrink-0" ref={dropdownRef}>
@@ -119,7 +183,9 @@ export function PhoneInput({
               onClick={() => (isOpen ? closeMenu() : setIsOpen(true))}
               className={cn(
                   "flex min-h-8 items-center gap-1.5 rounded-lg border border-input bg-transparent px-2.5 text-sm outline-none hover:bg-accent focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 dark:bg-input/30",
-                  selectClassName
+                  selectClassName,
+                  // Tek alan görünümü: prefix ile input bitişik, ortada ince ayraç
+                  "h-full rounded-r-none border-r border-r-border/60 pr-2 focus-visible:ring-0"
               )}
               aria-label="Ülke seç"
               aria-expanded={isOpen}
@@ -191,12 +257,16 @@ export function PhoneInput({
             type="tel"
             inputMode="tel"
             autoComplete={autoComplete}
-            placeholder={props.placeholder || country.format}
-            value={inputValue}
-            onChange={handlePhoneValueChange}
-            ref={inputRef}
-            className={cn("flex-1", inputClassName)}
             {...props}
+            placeholder={props.placeholder || placeholderExample}
+            value={inputValue}
+            onChange={handleInputChange}
+            ref={inputRef}
+            className={cn(
+                "flex-1",
+                inputClassName,
+                "min-w-0 rounded-l-none border-l-0 focus-visible:ring-0"
+            )}
         />
       </div>
   );
