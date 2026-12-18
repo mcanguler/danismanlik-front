@@ -32,6 +32,20 @@ export function readRedirectParam() {
   return null;
 }
 
+// Kullanıcı kendisi çıkış yaptığında RequireAuth'un girişe ?redirect= ile
+// yönlendirmesini engellemek için kısa süreli işaret. Başka sekmeden çıkışta
+// (oturum süresi doldu vb.) işaret olmadığı için dönüş adresi korunur.
+let intentionalLogoutAt = 0;
+
+export function markIntentionalLogout() {
+  intentionalLogoutAt = Date.now();
+}
+
+// Oturumsuz kalan korumalı sayfanın gideceği giriş adresi.
+export function unauthenticatedRedirectPath() {
+  return Date.now() - intentionalLogoutAt < 5000 ? "/login" : loginPath();
+}
+
 // Giriş sayfası yolunu, dönülecek adresi ?redirect= ile ekleyerek üretir.
 // target verilmezse mevcut sayfa (path + query + hash) kullanılır.
 export function loginPath(target) {
