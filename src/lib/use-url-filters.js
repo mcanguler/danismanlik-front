@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 function readParams(defaults) {
   const values = { ...defaults };
@@ -22,8 +22,24 @@ function readParams(defaults) {
  */
 export function useUrlFilters(defaults) {
   const [values, setValues] = useState(() => readParams(defaults));
+  const syncedRef = useRef(false);
 
   useEffect(() => {
+    // İstemci geçişinde (ör. panodaki kısayol) ilk render, adres çubuğu henüz
+    // güncellenmeden çalışır ve eski sayfanın sorgusunu görür. Effect'ler
+    // çalıştığında adres güncel olduğu için ilk seferde URL'yi yeniden okuyup
+    // değerleri ondan alıyoruz; aksi hâlde aşağıdaki yazma adımı filtreyi siler.
+    if (!syncedRef.current) {
+      syncedRef.current = true;
+      const fromUrl = readParams(defaults);
+      const differs = Object.keys(defaults).some((key) => fromUrl[key] !== values[key]);
+      if (differs) {
+        // eslint-disable-next-line react-hooks/set-state-in-effect
+        setValues((prev) => ({ ...prev, ...fromUrl }));
+        return;
+      }
+    }
+
     const params = new URLSearchParams(window.location.search);
     for (const [key, value] of Object.entries(values)) {
       if (value === "" || value === null || value === undefined || value === defaults[key]) {

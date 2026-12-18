@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useShallow } from "zustand/react/shallow";
 import { api, ApiError } from "./api";
-import { extractToken, normalizeUser, useAuthStore } from "./auth";
+import { extractToken, markIntentionalLogout, normalizeUser, useAuthStore } from "./auth";
 import { appointmentsQueryKey } from "./appointments";
 import { cartQueryKey } from "./products";
 
@@ -91,6 +91,7 @@ export function useLogout() {
       }
     },
     onSuccess: () => {
+      markIntentionalLogout();
       endSession();
       queryClient.removeQueries({ queryKey: userQueryKey });
       queryClient.removeQueries({ queryKey: appointmentsQueryKey });

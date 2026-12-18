@@ -96,21 +96,17 @@ export function AppShell({ children }) {
         return;
       }
       // Odak tuzağı: Tab/Shift+Tab çekmece dışına çıkmaz
+      // Sıra tarayıcıya bırakılmaz: Safari/WebKit varsayılan olarak bağlantıları
+      // Tab sırasına almadığı için "son öğe" hiç odaklanmaz ve odak dışarı kaçardı.
       if (event.key !== "Tab") return;
+      event.preventDefault();
       const items = focusables();
-      if (items.length === 0) {
-        event.preventDefault();
-        return;
-      }
-      const first = items[0];
-      const last = items[items.length - 1];
-      if (event.shiftKey && (document.activeElement === first || !drawer.contains(document.activeElement))) {
-        event.preventDefault();
-        last.focus();
-      } else if (!event.shiftKey && (document.activeElement === last || !drawer.contains(document.activeElement))) {
-        event.preventDefault();
-        first.focus();
-      }
+      if (items.length === 0) return;
+      const index = items.indexOf(document.activeElement);
+      const next = event.shiftKey
+        ? items[index <= 0 ? items.length - 1 : index - 1]
+        : items[index === -1 || index === items.length - 1 ? 0 : index + 1];
+      next.focus();
     };
     document.addEventListener("keydown", onKeyDown);
     document.body.style.overflow = "hidden";
@@ -367,7 +363,7 @@ export function AppShell({ children }) {
         </main>
       </div>
 
-      <BottomNav items={bottomItems} variant={navVariant} />
+      <BottomNav allItems={navItems} items={bottomItems} variant={navVariant} />
     </div>
   );
 }

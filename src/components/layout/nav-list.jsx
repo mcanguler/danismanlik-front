@@ -135,10 +135,12 @@ export function NavList({ items, onNavigate, variant = "default" }) {
   );
 }
 
-export function BottomNav({ items, variant = "default" }) {
+export function BottomNav({ items, allItems, variant = "default" }) {
   const pathname = usePathname();
   const isPortal = variant === "portal";
-  const activeHref = findActiveHref(pathname, items);
+  // Aktif öğe tüm menüye göre bulunur: alt barda olmayan bir sayfadayken
+  // (ör. Siparişler) "Dashboard" yalnızca önek eşleştiği için aktif görünmez.
+  const activeHref = findActiveHref(pathname, allItems ?? items);
 
   return (
     <nav
