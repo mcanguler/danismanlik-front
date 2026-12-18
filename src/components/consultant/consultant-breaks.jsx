@@ -3,9 +3,6 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { Controller, useForm } from "react-hook-form";
-import { zodResolver } from "@hookform/resolvers/zod";
-import { z } from "zod";
 import {
   CircleAlert,
   LoaderCircle,
@@ -14,8 +11,6 @@ import {
   Trash2,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import {
   Table,
   TableBody,
@@ -35,46 +30,25 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { ApiError } from "@/lib/api";
-import { applyApiErrorToForm } from "@/lib/form-api-error";
 import { toast } from "@/components/ui/toast";
 import { useMyConsultant } from "@/lib/consultant-scope";
 import {
   dayLabel,
-  DAYS,
   useBreaksQuery,
   useCreateBreak,
   useDeleteBreak,
   useUpdateBreak,
 } from "@/lib/breaks";
+import {
+  BREAK_HELP_TEXT,
+  compareByDayAndTime,
+  TIME_ORDER_MESSAGE,
+} from "@/lib/schedule-form";
 import { AdminFormPage } from "@/components/admin/admin-form-page";
+import { ScheduleHelpText } from "@/components/schedule/schedule-fields";
+import { WeeklySlotForm } from "@/components/schedule/weekly-slot-form";
 
 const LIST_PATH = "/dashboard/consultant/molalar";
-
-const selectClassName =
-  "h-8 w-full rounded-lg border border-input bg-transparent px-2.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-input/30";
-
-const timeRegex = /^([01]\d|2[0-3]):[0-5]\d$/;
-
-const breakSchema = z
-  .object({
-    day_of_week: z.coerce
-      .number({ message: "Gün seçin" })
-      .int({ message: "Gün seçin" })
-      .min(1, "Gün seçin")
-      .max(7, "Gün seçin"),
-    start_time: z
-      .string()
-      .min(1, "Başlangıç saati zorunludur")
-      .regex(timeRegex, "Geçerli bir başlangıç saati girin"),
-    end_time: z
-      .string()
-      .min(1, "Bitiş saati zorunludur")
-      .regex(timeRegex, "Geçerli bir bitiş saati girin"),
-  })
-  .refine((data) => data.end_time > data.start_time, {
-    message: "Bitiş saati başlangıç saatinden sonra olmalıdır",
-    path: ["end_time"],
-  });
 
 function getErrorMessage(error) {
   if (error instanceof ApiError) return error.message;
@@ -107,9 +81,9 @@ export function ConsultantBreaksManager() {
     { consultant_id: consultantId ?? "" },
     { enabled: hasConsultant }
   );
-  const breaks = (query.data ?? []).filter(
-    (item) => String(item.consultant_id) === String(consultantId)
-  );
+  const breaks = (query.data ?? [])
+    .filter((item) => String(item.consultant_id) === String(consultantId))
+    .sort(compareByDayAndTime);
 
   if (!hasConsultant) return <NoConsultantNotice />;
 
@@ -149,6 +123,8 @@ export function ConsultantBreaksManager() {
           Yeni Mola
         </Button>
       </div>
+
+      <ScheduleHelpText className="mt-3">{BREAK_HELP_TEXT}</ScheduleHelpText>
 
       <div className="mt-4">
         {query.isPending && (
@@ -312,143 +288,24 @@ export function ConsultantBreaksManager() {
   );
 }
 
-function toFormValues(breakItem) {
-  return {
-    day_of_week: breakItem?.day_of_week ?? "",
-    start_time: breakItem?.start_time ?? "",
-    end_time: breakItem?.end_time ?? "",
-  };
-}
-
 function ConsultantBreakForm({ isEdit, item }) {
   const { user, consultantId } = useMyConsultant();
-  const router = useRouter();
   const create = useCreateBreak();
   const update = useUpdateBreak();
-  const mutation = isEdit ? update : create;
-  const fieldNames = Object.keys(breakSchema.shape);
-
-  const form = useForm({
-    resolver: zodResolver(breakSchema),
-    defaultValues: toFormValues(item),
-  });
-
-  const handleError = (error) => {
-    applyApiErrorToForm(form, error, fieldNames);
-  };
-
-  const onSubmit = form.handleSubmit((values) => {
-    const payload = {
-      consultant_id: consultantId,
-      day_of_week: Number(values.day_of_week),
-      start_time: values.start_time,
-      end_time: values.end_time,
-    };
-    if (isEdit) {
-      update.mutate(
-        { id: item.id, payload },
-        {
-          onSuccess: () => {
-            toast.add({ title: "Mola güncellendi", type: "success" });
-            router.push(LIST_PATH);
-          },
-          onError: handleError,
-        }
-      );
-      return;
-    }
-    create.mutate(payload, {
-      onSuccess: () => {
-        toast.add({ title: "Mola eklendi", type: "success" });
-        router.push(LIST_PATH);
-      },
-      onError: handleError,
-    });
-  });
 
   return (
-    <form onSubmit={onSubmit} className="flex flex-col gap-4" noValidate>
-      <div className="flex flex-col gap-1.5">
-        <Label>Danışman</Label>
-        <p className="text-sm text-muted-foreground">
-          {user?.name ?? user?.first_name ?? "Kendi hesabınız"} (kendi
-          kayıtlarınız)
-        </p>
-      </div>
-      <Controller
-        control={form.control}
-        name="day_of_week"
-        render={({ field }) => (
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor="day_of_week">Gün</Label>
-            <select
-              id="day_of_week"
-              className={selectClassName}
-              aria-invalid={Boolean(form.formState.errors.day_of_week)}
-              name={field.name}
-              value={field.value}
-              onChange={field.onChange}
-              onBlur={field.onBlur}
-            >
-              <option value="">Gün seçin</option>
-              {DAYS.map((day) => (
-                <option key={day.value} value={day.value}>
-                  {day.label}
-                </option>
-              ))}
-            </select>
-            {form.formState.errors.day_of_week && (
-              <p className="text-xs text-destructive">
-                {form.formState.errors.day_of_week.message}
-              </p>
-            )}
-          </div>
-        )}
-      />
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-        <div className="flex flex-col gap-1.5">
-          <Label htmlFor="start_time">Başlangıç Saati</Label>
-          <Input
-            id="start_time"
-            type="time"
-            aria-invalid={Boolean(form.formState.errors.start_time)}
-            {...form.register("start_time")}
-          />
-          {form.formState.errors.start_time && (
-            <p className="text-xs text-destructive">
-              {form.formState.errors.start_time.message}
-            </p>
-          )}
-        </div>
-        <div className="flex flex-col gap-1.5">
-          <Label htmlFor="end_time">Bitiş Saati</Label>
-          <Input
-            id="end_time"
-            type="time"
-            aria-invalid={Boolean(form.formState.errors.end_time)}
-            {...form.register("end_time")}
-          />
-          {form.formState.errors.end_time && (
-            <p className="text-xs text-destructive">
-              {form.formState.errors.end_time.message}
-            </p>
-          )}
-        </div>
-      </div>
-      {form.formState.errors.root && (
-        <p className="text-sm text-destructive">
-          {form.formState.errors.root.message}
-        </p>
-      )}
-      <div className="flex items-center justify-end gap-2">
-        <Button type="submit" disabled={mutation.isPending} className="h-10">
-          {mutation.isPending && (
-            <LoaderCircle className="size-4 animate-spin" />
-          )}
-          {mutation.isPending ? "Kaydediliyor..." : isEdit ? "Kaydet" : "Ekle"}
-        </Button>
-      </div>
-    </form>
+    <WeeklySlotForm
+      isEdit={isEdit}
+      item={item}
+      create={create}
+      update={update}
+      listPath={LIST_PATH}
+      entityLabel="Mola"
+      timeOrderMessage={TIME_ORDER_MESSAGE}
+      helpText={BREAK_HELP_TEXT}
+      fixedConsultantId={consultantId}
+      fixedConsultantLabel={`${user?.name ?? user?.first_name ?? "Kendi hesabınız"} (kendi kayıtlarınız)`}
+    />
   );
 }
 

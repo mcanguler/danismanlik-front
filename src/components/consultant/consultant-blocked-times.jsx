@@ -3,9 +3,6 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { useForm } from "react-hook-form";
-import { zodResolver } from "@hookform/resolvers/zod";
-import { z } from "zod";
 import {
   CircleAlert,
   LoaderCircle,
@@ -14,9 +11,6 @@ import {
   Trash2,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
 import {
   Table,
   TableBody,
@@ -36,7 +30,6 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { ApiError } from "@/lib/api";
-import { applyApiErrorToForm } from "@/lib/form-api-error";
 import { toast } from "@/components/ui/toast";
 import { useMyConsultant } from "@/lib/consultant-scope";
 import {
@@ -45,28 +38,15 @@ import {
   useDeleteBlockedTime,
   useUpdateBlockedTime,
 } from "@/lib/blocked-times";
+import {
+  BLOCKED_TIME_HELP_TEXT,
+  compareByStartAt,
+} from "@/lib/schedule-form";
 import { AdminFormPage } from "@/components/admin/admin-form-page";
+import { BlockedTimeForm } from "@/components/schedule/blocked-time-form";
+import { ScheduleHelpText } from "@/components/schedule/schedule-fields";
 
 const LIST_PATH = "/dashboard/consultant/kapali-zamanlar";
-
-const dateTimeLocalRegex = /^\d{4}-\d{2}-\d{2}T([01]\d|2[0-3]):[0-5]\d$/;
-
-const blockedTimeSchema = z
-  .object({
-    start_at: z
-      .string()
-      .min(1, "Başlangıç tarihi zorunludur")
-      .regex(dateTimeLocalRegex, "Geçerli bir başlangıç tarihi girin"),
-    end_at: z
-      .string()
-      .min(1, "Bitiş tarihi zorunludur")
-      .regex(dateTimeLocalRegex, "Geçerli bir bitiş tarihi girin"),
-    reason: z.string().max(255, "Sebep en fazla 255 karakter olabilir"),
-  })
-  .refine((data) => data.end_at > data.start_at, {
-    message: "Bitiş tarihi başlangıçtan sonra olmalıdır",
-    path: ["end_at"],
-  });
 
 function getErrorMessage(error) {
   if (error instanceof ApiError) return error.message;
@@ -100,9 +80,9 @@ export function ConsultantBlockedTimesManager() {
     { consultant_id: consultantId ?? "" },
     { enabled: hasConsultant }
   );
-  const blockedTimes = (query.data ?? []).filter(
-    (item) => String(item.consultant_id) === String(consultantId)
-  );
+  const blockedTimes = (query.data ?? [])
+    .filter((item) => String(item.consultant_id) === String(consultantId))
+    .sort(compareByStartAt);
 
   if (!hasConsultant) return <NoConsultantNotice />;
 
@@ -144,6 +124,10 @@ export function ConsultantBlockedTimesManager() {
           Yeni Kapalı Zaman
         </Button>
       </div>
+
+      <ScheduleHelpText className="mt-3">
+        {BLOCKED_TIME_HELP_TEXT}
+      </ScheduleHelpText>
 
       <div className="mt-4">
         {query.isPending && (
@@ -309,130 +293,21 @@ export function ConsultantBlockedTimesManager() {
   );
 }
 
-function toFormValues(blockedTime) {
-  return {
-    start_at: blockedTime?.start_at ? blockedTime.start_at.slice(0, 16) : "",
-    end_at: blockedTime?.end_at ? blockedTime.end_at.slice(0, 16) : "",
-    reason: blockedTime?.reason ?? "",
-  };
-}
-
-function toPayloadDateTime(value) {
-  return `${value.replace("T", " ")}:00`;
-}
-
 function ConsultantBlockedTimeForm({ isEdit, item }) {
   const { user, consultantId } = useMyConsultant();
-  const router = useRouter();
   const create = useCreateBlockedTime();
   const update = useUpdateBlockedTime();
-  const mutation = isEdit ? update : create;
-  const fieldNames = Object.keys(blockedTimeSchema.shape);
-
-  const form = useForm({
-    resolver: zodResolver(blockedTimeSchema),
-    defaultValues: toFormValues(item),
-  });
-
-  const handleError = (error) => {
-    applyApiErrorToForm(form, error, fieldNames);
-  };
-
-  const onSubmit = form.handleSubmit((values) => {
-    const payload = {
-      consultant_id: consultantId,
-      start_at: toPayloadDateTime(values.start_at),
-      end_at: toPayloadDateTime(values.end_at),
-      reason: values.reason.trim() ? values.reason.trim() : null,
-    };
-    if (isEdit) {
-      update.mutate(
-        { id: item.id, payload },
-        {
-          onSuccess: () => {
-            toast.add({ title: "Kapalı zaman güncellendi", type: "success" });
-            router.push(LIST_PATH);
-          },
-          onError: handleError,
-        }
-      );
-      return;
-    }
-    create.mutate(payload, {
-      onSuccess: () => {
-        toast.add({ title: "Kapalı zaman eklendi", type: "success" });
-        router.push(LIST_PATH);
-      },
-      onError: handleError,
-    });
-  });
 
   return (
-    <form onSubmit={onSubmit} className="flex flex-col gap-4" noValidate>
-      <div className="flex flex-col gap-1.5">
-        <Label>Danışman</Label>
-        <p className="text-sm text-muted-foreground">
-          {user?.name ?? user?.first_name ?? "Kendi hesabınız"} (kendi
-          kayıtlarınız)
-        </p>
-      </div>
-      <div className="flex flex-col gap-1.5">
-        <Label htmlFor="start_at">Başlangıç</Label>
-        <Input
-          id="start_at"
-          type="datetime-local"
-          aria-invalid={Boolean(form.formState.errors.start_at)}
-          {...form.register("start_at")}
-        />
-        {form.formState.errors.start_at && (
-          <p className="text-xs text-destructive">
-            {form.formState.errors.start_at.message}
-          </p>
-        )}
-      </div>
-      <div className="flex flex-col gap-1.5">
-        <Label htmlFor="end_at">Bitiş</Label>
-        <Input
-          id="end_at"
-          type="datetime-local"
-          aria-invalid={Boolean(form.formState.errors.end_at)}
-          {...form.register("end_at")}
-        />
-        {form.formState.errors.end_at && (
-          <p className="text-xs text-destructive">
-            {form.formState.errors.end_at.message}
-          </p>
-        )}
-      </div>
-      <div className="flex flex-col gap-1.5">
-        <Label htmlFor="reason">Sebep</Label>
-        <Textarea
-          id="reason"
-          rows={2}
-          placeholder="Örn. Eğitim, izin (opsiyonel)"
-          maxLength={255}
-          {...form.register("reason")}
-        />
-        {form.formState.errors.reason && (
-          <p className="text-xs text-destructive">
-            {form.formState.errors.reason.message}
-          </p>
-        )}
-      </div>
-      {form.formState.errors.root && (
-        <p className="text-sm text-destructive">
-          {form.formState.errors.root.message}
-        </p>
-      )}
-      <div className="flex items-center justify-end gap-2">
-        <Button type="submit" disabled={mutation.isPending} className="h-10">
-          {mutation.isPending && (
-            <LoaderCircle className="size-4 animate-spin" />
-          )}
-          {mutation.isPending ? "Kaydediliyor..." : isEdit ? "Kaydet" : "Ekle"}
-        </Button>
-      </div>
-    </form>
+    <BlockedTimeForm
+      isEdit={isEdit}
+      item={item}
+      create={create}
+      update={update}
+      listPath={LIST_PATH}
+      fixedConsultantId={consultantId}
+      fixedConsultantLabel={`${user?.name ?? user?.first_name ?? "Kendi hesabınız"} (kendi kayıtlarınız)`}
+    />
   );
 }
 

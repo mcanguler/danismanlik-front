@@ -28,6 +28,16 @@ import {
   useBlockedTimesQuery,
   useDeleteBlockedTime,
 } from "@/lib/blocked-times";
+import { useUrlFilters } from "@/lib/use-url-filters";
+import {
+  BLOCKED_TIME_HELP_TEXT,
+  compareByStartAt,
+  filterByConsultant,
+} from "@/lib/schedule-form";
+import {
+  ConsultantFilterSelect,
+  ScheduleHelpText,
+} from "@/components/schedule/schedule-fields";
 
 const LIST_PATH = "/dashboard/admin/bloklu-zamanlar";
 
@@ -41,14 +51,21 @@ export function BlockedTimesManager() {
   const [deleting, setDeleting] = useState(null);
   const deleteMutation = useDeleteBlockedTime();
 
-  const query = useBlockedTimesQuery();
-  const blockedTimes = query.data ?? [];
+  const [filters, setFilters] = useUrlFilters({ consultant_id: "" });
+  const consultantId = filters.consultant_id;
+
+  const query = useBlockedTimesQuery(
+    consultantId ? { consultant_id: consultantId } : {}
+  );
+  const blockedTimes = [
+    ...filterByConsultant(query.data ?? [], consultantId),
+  ].sort(compareByStartAt);
 
   const handleDelete = () => {
     if (!deleting) return;
     deleteMutation.mutate(deleting.id, {
       onSuccess: () => {
-        toast.add({ title: "Bloklu zaman silindi", type: "success" });
+        toast.add({ title: "Kapalı zaman silindi", type: "success" });
         setDeleting(null);
       },
       onError: (error) => {
@@ -67,7 +84,7 @@ export function BlockedTimesManager() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-xl font-semibold tracking-tight">
-            Bloklu Zamanlar
+            Kapalı Zamanlar
           </h1>
           <p className="mt-0.5 text-sm text-muted-foreground">
             {blockedTimes.length} kayıt
@@ -79,8 +96,21 @@ export function BlockedTimesManager() {
           onClick={() => router.push(`${LIST_PATH}/yeni`)}
         >
           <Plus className="size-4" />
-          Yeni Bloklu Zaman
+          Yeni Kapalı Zaman
         </Button>
+      </div>
+
+      <ScheduleHelpText className="mt-3">
+        {BLOCKED_TIME_HELP_TEXT}
+      </ScheduleHelpText>
+
+      <div className="mt-4 flex flex-wrap items-center gap-2">
+        <ConsultantFilterSelect
+          value={consultantId}
+          onChange={(value) =>
+            setFilters((current) => ({ ...current, consultant_id: value }))
+          }
+        />
       </div>
 
       <div className="mt-4">
@@ -104,16 +134,16 @@ export function BlockedTimesManager() {
 
         {query.isSuccess && blockedTimes.length === 0 && (
           <div className="flex flex-col items-center gap-3 rounded-xl border px-4 py-14 text-center">
-            <p className="text-sm font-medium">Henüz bloklu zaman yok</p>
+            <p className="text-sm font-medium">Henüz kapalı zaman yok</p>
             <p className="text-sm text-muted-foreground">
-              İlk bloklu zamanı ekleyerek başlayın
+              İlk kapalı zamanı ekleyerek başlayın
             </p>
             <Button
               variant="outline"
               onClick={() => router.push(`${LIST_PATH}/yeni`)}
             >
               <Plus className="size-4" />
-              Yeni Bloklu Zaman
+              Yeni Kapalı Zaman
             </Button>
           </div>
         )}
@@ -154,7 +184,7 @@ export function BlockedTimesManager() {
                             onClick={() =>
                               router.push(`${LIST_PATH}/${item.id}`)
                             }
-                            aria-label={`${item.consultantName} bloklu zamanını düzenle`}
+                            aria-label={`${item.consultantName} kapalı zamanını düzenle`}
                           >
                             <Pencil className="size-4" />
                           </Button>
@@ -163,7 +193,7 @@ export function BlockedTimesManager() {
                             size="icon-sm"
                             className="text-destructive hover:text-destructive"
                             onClick={() => setDeleting(item)}
-                            aria-label={`${item.consultantName} bloklu zamanını sil`}
+                            aria-label={`${item.consultantName} kapalı zamanını sil`}
                           >
                             <Trash2 className="size-4" />
                           </Button>
@@ -229,7 +259,7 @@ export function BlockedTimesManager() {
       >
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Bloklu zamanı sil</AlertDialogTitle>
+            <AlertDialogTitle>Kapalı zamanı sil</AlertDialogTitle>
             <AlertDialogDescription>
               &quot;{deleting?.consultantName ?? ""} ·{" "}
               {deleting?.startAtLabel ?? ""} - {deleting?.endAtLabel ?? ""}

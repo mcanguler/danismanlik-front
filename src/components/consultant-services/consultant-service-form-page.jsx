@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Controller, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -52,6 +53,24 @@ function toFormValues(consultantService) {
     duration: consultantService?.duration ?? "",
     break_duration: consultantService?.break_duration ?? 0,
     is_active: consultantService ? Boolean(consultantService.is_active) : true,
+  };
+}
+
+const SUGGESTION_NOTE = "Diğer atamalardan önerildi, değiştirebilirsiniz";
+
+/** Aynı hizmetin mevcut atamalarından (önce aktif, sonra en yeni) öneri çıkarır. */
+function suggestionFor(assignments, serviceId) {
+  if (!serviceId) return null;
+  const matches = assignments.filter(
+    (item) => String(item.service_id) === String(serviceId)
+  );
+  if (matches.length === 0) return null;
+  const source = matches.find((item) => item.is_active) ?? matches[0];
+  const price = Number(source.price);
+  const duration = Number(source.duration);
+  return {
+    price: Number.isFinite(price) ? String(price) : "",
+    duration: Number.isFinite(duration) && duration > 0 ? String(duration) : "",
   };
 }
 
@@ -179,11 +198,33 @@ function ConsultantServiceForm({ isEdit, item }) {
   const servicesQuery = useServicesQuery();
   const consultants = consultantsQuery.data ?? [];
   const services = servicesQuery.data ?? [];
+  // Yeni atamada fiyat/süre önerisi için mevcut atamalar (liste önbelleğiyle ortak).
+  const assignmentsQuery = useConsultantServicesQuery({}, { enabled: !isEdit });
+  const [suggested, setSuggested] = useState(null);
 
   const form = useForm({
     resolver: zodResolver(consultantServiceSchema),
     defaultValues: toFormValues(item),
   });
+
+  // Fiyat/süre boşsa (ya da önceki öneriden değişmemişse) aynı hizmetin
+  // başka bir atamasındaki değerlerle doldurulur.
+  const applySuggestion = (serviceId) => {
+    if (isEdit) return;
+    const next = suggestionFor(assignmentsQuery.data ?? [], serviceId);
+    const applied = {};
+    for (const key of ["price", "duration"]) {
+      const current = String(form.getValues(key) ?? "").trim();
+      const wasSuggested = suggested?.[key] !== undefined && current === suggested[key];
+      if (current !== "" && !wasSuggested) continue;
+      const value = next?.[key] ?? "";
+      if (wasSuggested || value !== "") {
+        form.setValue(key, value, { shouldDirty: true });
+      }
+      if (value !== "") applied[key] = value;
+    }
+    setSuggested(Object.keys(applied).length > 0 ? applied : null);
+  };
 
   const handleError = (error) => {
     if (error instanceof ApiError) {
@@ -269,7 +310,10 @@ function ConsultantServiceForm({ isEdit, item }) {
             error={form.formState.errors.service_id}
             name={field.name}
             value={field.value}
-            onChange={field.onChange}
+            onChange={(event) => {
+              field.onChange(event);
+              applySuggestion(event.target.value);
+            }}
             onBlur={field.onBlur}
           >
             <option value="">Hizmet seçin</option>
@@ -297,6 +341,11 @@ function ConsultantServiceForm({ isEdit, item }) {
         <p id="price-help" className="text-xs text-muted-foreground">
           Zorunlu. 0 girilirse seans ücretsiz olur.
         </p>
+        {suggested?.price !== undefined && (
+          <p className="text-xs text-primary" data-testid="price-suggestion">
+            {SUGGESTION_NOTE}
+          </p>
+        )}
         {form.formState.errors.price && (
           <p className="text-xs text-destructive">
             {form.formState.errors.price.message}
@@ -318,6 +367,11 @@ function ConsultantServiceForm({ isEdit, item }) {
           aria-invalid={Boolean(form.formState.errors.duration)}
           {...form.register("duration")}
         />
+        {suggested?.duration !== undefined && (
+          <p className="text-xs text-primary" data-testid="duration-suggestion">
+            {SUGGESTION_NOTE}
+          </p>
+        )}
         {form.formState.errors.duration && (
           <p className="text-xs text-destructive">
             {form.formState.errors.duration.message}

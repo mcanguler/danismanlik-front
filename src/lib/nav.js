@@ -114,7 +114,7 @@ export const NAV = {
         },
         { label: "Molalar", href: "/dashboard/admin/molalar", icon: Coffee },
         {
-          label: "Bloklu Zamanlar",
+          label: "Kapalı Zamanlar",
           href: "/dashboard/admin/bloklu-zamanlar",
           icon: CalendarX,
         },

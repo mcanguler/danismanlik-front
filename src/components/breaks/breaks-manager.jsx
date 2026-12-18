@@ -25,6 +25,16 @@ import {
 import { ApiError } from "@/lib/api";
 import { toast } from "@/components/ui/toast";
 import { dayLabel, useBreaksQuery, useDeleteBreak } from "@/lib/breaks";
+import { useUrlFilters } from "@/lib/use-url-filters";
+import {
+  BREAK_HELP_TEXT,
+  compareByDayAndTime,
+  filterByConsultant,
+} from "@/lib/schedule-form";
+import {
+  ConsultantFilterSelect,
+  ScheduleHelpText,
+} from "@/components/schedule/schedule-fields";
 
 const LIST_PATH = "/dashboard/admin/molalar";
 
@@ -38,8 +48,15 @@ export function BreaksManager() {
   const [deleting, setDeleting] = useState(null);
   const deleteMutation = useDeleteBreak();
 
-  const query = useBreaksQuery();
-  const breaks = query.data ?? [];
+  const [filters, setFilters] = useUrlFilters({ consultant_id: "" });
+  const consultantId = filters.consultant_id;
+
+  const query = useBreaksQuery(
+    consultantId ? { consultant_id: consultantId } : {}
+  );
+  const breaks = [...filterByConsultant(query.data ?? [], consultantId)].sort(
+    compareByDayAndTime
+  );
 
   const handleDelete = () => {
     if (!deleting) return;
@@ -76,6 +93,17 @@ export function BreaksManager() {
           <Plus className="size-4" />
           Yeni Mola
         </Button>
+      </div>
+
+      <ScheduleHelpText className="mt-3">{BREAK_HELP_TEXT}</ScheduleHelpText>
+
+      <div className="mt-4 flex flex-wrap items-center gap-2">
+        <ConsultantFilterSelect
+          value={consultantId}
+          onChange={(value) =>
+            setFilters((current) => ({ ...current, consultant_id: value }))
+          }
+        />
       </div>
 
       <div className="mt-4">

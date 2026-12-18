@@ -45,6 +45,7 @@ import {
   todayIso,
   useAvailabilityQuery,
   useCreateAppointment,
+  useWorkingDaysQuery,
 } from "@/lib/appointments";
 import {
   packageIsUsable,
@@ -157,7 +158,7 @@ function SlotPicker({ availabilityQuery, slots, selectedSlot, onSelectSlot }) {
   );
 }
 
-function MonthCalendar({ selectedDate, onSelectDate }) {
+function MonthCalendar({ selectedDate, onSelectDate, workingDays = null }) {
   const now = new Date();
   const [month, setMonth] = useState({
     year: now.getFullYear(),
@@ -183,7 +184,17 @@ function MonthCalendar({ selectedDate, onSelectDate }) {
   }
   for (let day = 1; day <= daysInMonth; day += 1) {
     const iso = `${year}-${String(monthIndex + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
-    cells.push({ key: iso, label: day, iso, disabled: iso < todayIsoStr });
+    // ISO gün numarası (1 = Pazartesi … 7 = Pazar); working_days ile aynı sözleşme.
+    const weekday = new Date(year, monthIndex, day).getDay() || 7;
+    const isPast = iso < todayIsoStr;
+    const isOffDay = Array.isArray(workingDays) && !workingDays.includes(weekday);
+    cells.push({
+      key: iso,
+      label: day,
+      iso,
+      disabled: isPast || isOffDay,
+      offDay: !isPast && isOffDay,
+    });
   }
   let nextDay = 1;
   while (cells.length % 7 !== 0) {
@@ -246,6 +257,7 @@ function MonthCalendar({ selectedDate, onSelectDate }) {
               disabled={cell.disabled}
               key={cell.key}
               onClick={() => onSelectDate(cell.iso)}
+              title={cell.offDay ? "Çalışma günü değil" : undefined}
               type="button"
             >
               {cell.label}
@@ -366,6 +378,14 @@ export function ServiceBookingWizard({
     date: date || null,
   });
   const slots = availabilityQuery.data ?? [];
+  const workingDaysQuery = useWorkingDaysQuery({
+    consultantId:
+      selectedOffering?.consultant.slug ??
+      selectedOffering?.consultant.id ??
+      null,
+    serviceId: selectedOffering?.offering.service_id ?? service?.id ?? null,
+  });
+  const workingDays = workingDaysQuery.data ?? null;
 
   const steps = useMemo(() => {
     const list = [];
@@ -870,6 +890,7 @@ export function ServiceBookingWizard({
                     <MonthCalendar
                       selectedDate={date}
                       onSelectDate={handleSelectDate}
+                      workingDays={workingDays}
                     />
                   </div>
                   <div className="lg:col-span-6 flex flex-col">

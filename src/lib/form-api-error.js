@@ -9,9 +9,12 @@ const GENERIC_MESSAGE = "Beklenmeyen bir hata oluştu";
  * - Alan altı hata varsa genel mesaj tekrar gösterilmez (tekrar önlenir).
  * - Alan altı hata yoksa genel mesaj form altına (root) yazılır.
  *
+ * - `aliases` ile sunucu alan adı formdaki başka bir alana eşlenebilir
+ *   (ör. { day_of_week: "days" }).
+ *
  * @returns {string} gösterilen birincil mesaj
  */
-export function applyApiErrorToForm(form, error, fieldNames = []) {
+export function applyApiErrorToForm(form, error, fieldNames = [], aliases = {}) {
   if (!isApiError(error)) {
     form.setError("root", { message: GENERIC_MESSAGE });
     return GENERIC_MESSAGE;
@@ -19,7 +22,8 @@ export function applyApiErrorToForm(form, error, fieldNames = []) {
 
   let fieldMessage = null;
 
-  for (const [field, messages] of Object.entries(error.errors ?? {})) {
+  for (const [serverField, messages] of Object.entries(error.errors ?? {})) {
+    const field = aliases[serverField] ?? serverField;
     if (!fieldNames.includes(field)) continue;
     const message = Array.isArray(messages) ? messages[0] : messages;
     if (!message) continue;

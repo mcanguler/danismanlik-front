@@ -117,3 +117,17 @@ export function formatTimeTr(value) {
     minute: "2-digit",
   });
 }
+
+/**
+ * Sunucudan gelen yerel tarih-saat değerini (ör. "2026-12-22 14:00:00" ya da
+ * "2026-12-22T14:00:00") saat dilimi dönüşümü yapmadan "22.12.2026 14:00"
+ * biçimine çevirir. Kapalı zaman gibi duvar saati (wall-clock) kayıtları için.
+ */
+export function formatLocalDateTimeTr(value) {
+  if (!value) return "";
+  const match = /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2}))?/.exec(String(value));
+  if (!match) return String(value);
+  const [, year, month, day, hour, minute] = match;
+  const date = `${day}.${month}.${year}`;
+  return hour ? `${date} ${hour}:${minute}` : date;
+}

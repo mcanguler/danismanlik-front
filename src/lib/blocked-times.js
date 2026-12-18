@@ -2,16 +2,12 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, ApiError } from "./api";
 import { useAuthStore } from "./auth";
 import { notifyScheduleConflicts } from "./schedule-conflicts";
+import { formatLocalDateTimeTr } from "./format";
 
 export const blockedTimesQueryKey = ["blocked-times"];
 
 function useToken() {
   return useAuthStore((state) => state.token);
-}
-
-function formatDateTime(iso) {
-  if (!iso) return "";
-  return iso.slice(0, 16).replace("T", " ");
 }
 
 export function normalizeBlockedTime(item) {
@@ -24,8 +20,8 @@ export function normalizeBlockedTime(item) {
     start_at: item.start_at ?? "",
     end_at: item.end_at ?? "",
     reason: item.reason ?? "",
-    startAtLabel: formatDateTime(item.start_at),
-    endAtLabel: formatDateTime(item.end_at),
+    startAtLabel: formatLocalDateTimeTr(item.start_at),
+    endAtLabel: formatLocalDateTimeTr(item.end_at),
   };
 }
 

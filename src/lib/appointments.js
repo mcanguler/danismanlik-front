@@ -131,6 +131,52 @@ export function useAvailabilityQuery({ consultantId, serviceId, date }, options 
   });
 }
 
+/**
+ * Availability yanıtındaki `working_days` alanı (ISO gün numaraları:
+ * 1 = Pazartesi … 7 = Pazar). Alan yoksa null döner (eski davranış).
+ */
+export function workingDaysFrom(payload) {
+  const raw = payload?.data?.working_days ?? payload?.working_days;
+  if (!Array.isArray(raw)) return null;
+  const days = raw
+    .map(Number)
+    .filter((day) => Number.isInteger(day) && day >= 1 && day <= 7);
+  return days;
+}
+
+/**
+ * Takvimde çalışma günü olmayan günleri pasifleştirmek için danışmanın
+ * çalışma günlerini (bugünün availability yanıtından) çeker.
+ * Hata ya da alan yoksa `data` null olur.
+ */
+export function useWorkingDaysQuery({ consultantId, serviceId }, options = {}) {
+  const token = useToken();
+
+  return useQuery({
+    queryKey: [
+      ...appointmentsQueryKey,
+      "working-days",
+      consultantId,
+      serviceId,
+    ],
+    queryFn: async () => {
+      try {
+        return workingDaysFrom(
+          await api.availability(token, consultantId, {
+            service_id: serviceId,
+            date: todayIso(),
+          })
+        );
+      } catch {
+        return null;
+      }
+    },
+    enabled: options.enabled !== false && Boolean(consultantId && serviceId),
+    staleTime: 5 * 60 * 1000,
+    retry: false,
+  });
+}
+
 export function useOpenAvailabilityQuery({ consultantId, serviceId, date }, options = {}) {
   const token = useToken();
 
