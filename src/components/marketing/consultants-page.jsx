@@ -455,7 +455,7 @@ function MediaLightbox({ entries, index, onClose, onNavigate }) {
   );
 }
 
-function MediaCard({ entry, onOpen }) {
+function MediaCard({ entry, onOpen, fallbackAlt }) {
   return (
     <button
       className="group relative rounded-2xl overflow-hidden bg-canvas-cream border border-border-delicate shadow-sm hover:shadow-md transition-all text-left"
@@ -464,7 +464,7 @@ function MediaCard({ entry, onOpen }) {
     >
       <div className="aspect-[4/3] bg-blush-surface relative overflow-hidden">
         <img
-          alt={entry.title ?? ""}
+          alt={entry.title || fallbackAlt || ""}
           className="w-full h-full object-cover"
           src={entry.src}
         />
@@ -755,6 +755,7 @@ export function ConsultantDetailPage({ id, initialConsultant, initialServices })
                       {certificates.map((entry, index) => (
                         <MediaCard
                           entry={entry}
+                          fallbackAlt={`Sertifika ${index + 1}`}
                           key={`${entry.src}-${index}`}
                           onOpen={() => openLightbox(certificates, entry)}
                         />
@@ -777,6 +778,7 @@ export function ConsultantDetailPage({ id, initialConsultant, initialServices })
                       {gallery.map((entry, index) => (
                         <MediaCard
                           entry={entry}
+                          fallbackAlt={`Galeri görseli ${index + 1}`}
                           key={`${entry.src}-${index}`}
                           onOpen={() => openLightbox(gallery, entry)}
                         />
