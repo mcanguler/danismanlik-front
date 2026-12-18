@@ -26,7 +26,7 @@ import {
   useAdminPaymentQuery,
   usePaymentLogsQuery,
 } from "@/lib/orders";
-import { formatDateTimeTr, formatPrice } from "@/lib/format";
+import { formatAmount, formatDateTimeTr } from "@/lib/format";
 import { getQueryErrorMessage } from "@/lib/query-errors";
 import { cn } from "@/lib/utils";
 
@@ -235,7 +235,7 @@ export function AdminPaymentDetail({ paymentId }) {
             />
             <DetailRow
               label="Tutar"
-              value={`${formatPrice(payment.amount) ?? "—"} ${payment.currency}`}
+              value={formatAmount(payment.amount, payment.currency) ?? "—"}
             />
             <DetailRow label="Sağlayıcı" value={payment.provider} />
             <DetailRow label="Ödeme Tipi" value={payment.paymentType} />

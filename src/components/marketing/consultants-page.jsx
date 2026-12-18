@@ -9,6 +9,7 @@ import {
   ChevronLeft,
   ChevronRight,
   ClipboardList,
+  Clock,
   Lock,
   MessageCircle,
   Phone,
@@ -27,8 +28,10 @@ import { SiteFooter } from "@/components/marketing/site-footer";
 import { marketingNavLinks } from "@/lib/marketing-nav";
 import {
   usePublicConsultantQuery,
+  usePublicConsultantServicesQuery,
   usePublicConsultantsQuery,
 } from "@/lib/consultants";
+import { formatPrice } from "@/lib/format";
 import { useContactInfo } from "@/lib/contact";
 
 // Sadeleştirme: WhatsApp hattı artık contact.phone ayarından geliyor
@@ -483,7 +486,82 @@ function MediaCard({ entry, onOpen }) {
   );
 }
 
-export function ConsultantDetailPage({ id, initialConsultant }) {
+function ConsultantServicesSection({ consultantSlug, services }) {
+  if (!services || services.length === 0) return null;
+  return (
+    <article
+      className="bg-canvas-pure rounded-3xl p-8 lg:p-12 shadow-[0_4px_24px_rgba(92,29,36,0.04)] border border-border-delicate"
+      id="hizmetler"
+    >
+      <div className="flex flex-col md:flex-row md:items-end justify-between mb-8 pb-4 border-b border-border-delicate">
+        <div>
+          <SectionOverline>Seanslar &amp; Randevu</SectionOverline>
+          <h2 className="font-headline-md text-headline-md text-primary">
+            Hizmetler
+          </h2>
+        </div>
+        <p className="font-body-sm text-body-sm text-on-surface-variant mt-2 md:mt-0">
+          Danışmanın sunduğu seanslardan birini seçip randevunuzu oluşturun.
+        </p>
+      </div>
+      <ul className="grid grid-cols-1 md:grid-cols-2 gap-5">
+        {services.map((item) => {
+          const price = formatPrice(item.price);
+          const href = `/hizmetler/${encodeURIComponent(item.category_slug)}/${encodeURIComponent(
+            item.service_slug
+          )}?danisman=${encodeURIComponent(consultantSlug)}`;
+          return (
+            <li
+              className="flex flex-col gap-4 rounded-2xl border border-border-delicate bg-canvas-cream p-6"
+              key={item.id}
+            >
+              <div className="space-y-1.5">
+                {item.category_name ? (
+                  <span className="font-label-sm text-label-sm uppercase tracking-wider text-secondary font-semibold">
+                    {item.category_name}
+                  </span>
+                ) : null}
+                <h3 className="font-title-lg text-title-lg text-primary font-semibold leading-snug">
+                  {item.name}
+                </h3>
+                {item.short_description ? (
+                  <p className="font-body-sm text-body-sm text-on-surface-variant leading-relaxed">
+                    {excerpt(item.short_description, 120)}
+                  </p>
+                ) : null}
+              </div>
+              <div className="mt-auto flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-border-delicate">
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+                  {price ? (
+                    <span className="font-title-md text-title-md text-primary-container font-semibold">
+                      {price}
+                    </span>
+                  ) : null}
+                  {item.duration ? (
+                    <span className="inline-flex items-center gap-1.5 font-body-sm text-body-sm text-on-surface-variant">
+                      <Clock className="size-4 text-accent-gold" />
+                      {item.duration} dk
+                    </span>
+                  ) : null}
+                </div>
+                <Link
+                  aria-label={`${item.name} için randevu al`}
+                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-primary-container text-on-primary font-label-md text-label-md shadow-md hover:bg-burgundy-light transition-all"
+                  href={href}
+                >
+                  Randevu Al
+                  <ArrowRight className="size-4" />
+                </Link>
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+    </article>
+  );
+}
+
+export function ConsultantDetailPage({ id, initialConsultant, initialServices }) {
   const initialMatches =
     initialConsultant != null &&
     (String(initialConsultant.slug) === String(id) ||
@@ -492,6 +570,11 @@ export function ConsultantDetailPage({ id, initialConsultant }) {
     initialData: initialMatches ? initialConsultant : undefined,
   });
   const consultant = query.data;
+  const consultantSlug = consultant?.slug ?? null;
+  const servicesQuery = usePublicConsultantServicesQuery(consultantSlug, {
+    initialData:
+      initialMatches && Array.isArray(initialServices) ? initialServices : undefined,
+  });
   const [lightbox, setLightbox] = useState(null);
 
   const certificates = consultant?.certificates ?? [];
@@ -620,6 +703,11 @@ export function ConsultantDetailPage({ id, initialConsultant }) {
                     </div>
                   </div>
                 </article>
+
+                <ConsultantServicesSection
+                  consultantSlug={consultantSlug}
+                  services={servicesQuery.data}
+                />
 
                 {consultant.education ? (
                   <article className="bg-canvas-pure rounded-3xl p-8 lg:p-12 shadow-[0_4px_24px_rgba(92,29,36,0.04)] border border-border-delicate">

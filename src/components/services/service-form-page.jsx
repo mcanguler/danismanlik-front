@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { Controller, useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { LoaderCircle } from "lucide-react";
+import { Info, LoaderCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -33,13 +33,14 @@ import {
 import { AdminFormPage } from "@/components/admin/admin-form-page";
 
 const LIST_PATH = "/dashboard/admin/hizmetler";
+const CONSULTANT_SERVICES_PATH = "/dashboard/admin/danisman-hizmetleri";
 
 const serviceFormSchema = z.object({
   service_category_id: z.coerce
     .number({ message: "Kategori seçin" })
     .int({ message: "Kategori seçin" })
     .min(1, "Kategori seçin"),
-  name: z.string().min(1, "Name zorunludur"),
+  name: z.string().trim().min(1, "Ad zorunludur"),
   description: z.string(),
   short_description: z.string().max(500, "En fazla 500 karakter olabilir"),
   content: z.string(),
@@ -176,6 +177,12 @@ function ServiceForm({ isEdit, item }) {
 
   const categoriesQuery = useServiceCategoriesQuery();
   const categories = categoriesQuery.data ?? [];
+  // Pasif kategoriler seçilemez; düzenlemede hizmetin mevcut kategorisi
+  // pasif olsa bile seçili kalabilir.
+  const currentCategoryId = item?.service_category_id ?? null;
+  const isCategorySelectable = (category) =>
+    category.is_active || String(category.id) === String(currentCategoryId);
+  const hasSelectableCategory = categories.some(isCategorySelectable);
 
   const form = useForm({
     resolver: zodResolver(serviceFormSchema),
@@ -250,6 +257,21 @@ function ServiceForm({ isEdit, item }) {
 
   return (
     <form onSubmit={onSubmit} className="flex flex-col gap-4" noValidate>
+      <div
+        className="flex items-start gap-2.5 rounded-lg border border-sky-200 bg-sky-50 px-3 py-2.5 text-sm text-sky-900 dark:border-sky-900/60 dark:bg-sky-950/40 dark:text-sky-200"
+        role="note"
+      >
+        <Info className="mt-0.5 size-4 shrink-0" />
+        <p>
+          Fiyat ve süre, Danışman Hizmetleri ekranında danışman bazında girilir.{" "}
+          <Link
+            className="font-medium underline underline-offset-2"
+            href={CONSULTANT_SERVICES_PATH}
+          >
+            Danışman Hizmetleri&apos;ne git
+          </Link>
+        </p>
+      </div>
       <div className="flex flex-col gap-1.5">
         <Label htmlFor="service_category_id">Kategori</Label>
         {categoriesQuery.isPending ? (
@@ -267,17 +289,29 @@ function ServiceForm({ isEdit, item }) {
           >
             <option value="">Kategori seçin</option>
             {categories.map((category) => (
-              <option key={category.id} value={category.id}>
-                {category.name}
+              <option
+                key={category.id}
+                value={category.id}
+                disabled={!isCategorySelectable(category)}
+              >
+                {category.is_active
+                  ? category.name
+                  : `${category.name} (Pasif)`}
               </option>
             ))}
           </select>
         )}
-        {!categoriesQuery.isPending && categories.length === 0 && (
+        {!categoriesQuery.isPending && !hasSelectableCategory && (
           <p className="text-xs text-muted-foreground">
-            Önce bir hizmet kategorisi ekleyin
+            Önce aktif bir hizmet kategorisi ekleyin
           </p>
         )}
+        {!categoriesQuery.isPending &&
+          categories.some((category) => !category.is_active) && (
+            <p className="text-xs text-muted-foreground">
+              Pasif kategoriler seçilemez.
+            </p>
+          )}
         {form.formState.errors.service_category_id && (
           <p className="text-xs text-destructive">
             {form.formState.errors.service_category_id.message}
@@ -285,7 +319,7 @@ function ServiceForm({ isEdit, item }) {
         )}
       </div>
       <div className="flex flex-col gap-1.5">
-        <Label htmlFor="name">Name</Label>
+        <Label htmlFor="name">Ad</Label>
         <Input
           id="name"
           type="text"
@@ -304,7 +338,10 @@ function ServiceForm({ isEdit, item }) {
           <Label htmlFor="slug">Slug</Label>
           <Input id="slug" type="text" value={item.slug} readOnly disabled />
           <p className="text-xs text-muted-foreground">
-            Name değişirse otomatik güncellenir
+            Ad değiştirildiğinde slug değişmez.
+          </p>
+          <p className="text-xs text-amber-700 dark:text-amber-300">
+            Slug değişirse eski bağlantılar çalışmaz.
           </p>
         </div>
       )}
@@ -314,8 +351,12 @@ function ServiceForm({ isEdit, item }) {
           id="description"
           rows={3}
           placeholder="Hizmet açıklaması"
+          aria-describedby="description-help"
           {...form.register("description")}
         />
+        <p id="description-help" className="text-xs text-muted-foreground">
+          Hizmetin detay sayfasında gösterilen tanıtım metni.
+        </p>
         {form.formState.errors.description && (
           <p className="text-xs text-destructive">
             {form.formState.errors.description.message}
@@ -341,9 +382,13 @@ function ServiceForm({ isEdit, item }) {
           rows={3}
           maxLength={500}
           placeholder="Kartlarda görünen kısa açıklama"
+          aria-describedby="short_description-help"
           aria-invalid={Boolean(form.formState.errors.short_description)}
           {...form.register("short_description")}
         />
+        <p id="short_description-help" className="text-xs text-muted-foreground">
+          Hizmet kartlarında ve listelerde görünen 1-2 cümlelik özet.
+        </p>
         {form.formState.errors.short_description && (
           <p className="text-xs text-destructive">
             {form.formState.errors.short_description.message}
@@ -375,9 +420,11 @@ function ServiceForm({ isEdit, item }) {
           name="image"
           render={({ field }) => (
             <ImageUploadField
+              aspect="4 / 3"
               disabled={mutation.isPending}
               error={form.formState.errors.image?.message}
               existingUrl={isEdit ? (item.image ?? "") : ""}
+              hint="Önerilen: 1200×900 px (4:3). Detay sayfasında 4:3, kartlarda yuvarlak kırpılarak gösterilir; konuyu ortada tutun."
               id="image"
               removed={imageRemoved}
               onClearSelection={() => field.onChange(null)}
@@ -386,12 +433,12 @@ function ServiceForm({ isEdit, item }) {
               }
               onSelect={(file) => {
                 const fileError = imageFileError(file);
-                if (fileError) {
-                  form.setError("image", { message: fileError });
-                  return false;
-                }
-                setImageRemoved(false);
+                // Geçersiz dosya da alana yazılır: hata hemen gösterilir ve
+                // şema kaydı engeller.
                 field.onChange(file);
+                if (fileError) return fileError;
+                form.clearErrors("image");
+                setImageRemoved(false);
                 return true;
               }}
               onUndoRemoveExisting={
@@ -402,7 +449,7 @@ function ServiceForm({ isEdit, item }) {
         />
       </div>
       <div className="flex flex-col gap-1.5">
-        <Label htmlFor="seo_title">SEO Title</Label>
+        <Label htmlFor="seo_title">SEO Başlığı</Label>
         <Input
           id="seo_title"
           type="text"
@@ -416,7 +463,7 @@ function ServiceForm({ isEdit, item }) {
         )}
       </div>
       <div className="flex flex-col gap-1.5">
-        <Label htmlFor="seo_description">SEO Description</Label>
+        <Label htmlFor="seo_description">SEO Açıklaması</Label>
         <Textarea
           id="seo_description"
           rows={3}

@@ -98,14 +98,102 @@ export function usePublicConsultantsQuery(filters = {}, options = {}) {
   });
 }
 
+/**
+ * Herkese açık danışman detayı (`GET /v1/consultants/{slug}`); sertifika ve
+ * galeri yalnızca bu uçta yüklü gelir. Sayısal id verilirse slug liste ucundan
+ * bulunur. Danışman yoksa/pasifse `null` döner; diğer hatalar fırlatılır.
+ * Sunucu tarafında (RSC / generateMetadata) da kullanılabilir.
+ */
+export async function fetchPublicConsultant(id) {
+  let key = consultantKey(id);
+  if (!key) return null;
+  if (isNumericId(key)) {
+    const list = await fetchPublicConsultants();
+    const match = list.find((item) => String(item.id) === key) ?? null;
+    if (!match?.slug) return null;
+    key = String(match.slug);
+  }
+  try {
+    const payload = await api.consultant(null, encodeURIComponent(key));
+    return normalizeConsultant(payload?.data ?? payload);
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 404) return null;
+    throw error;
+  }
+}
+
 export function usePublicConsultantQuery(id, options = {}) {
   return useQuery({
-    queryKey: [...consultantsQueryKey, "public", String(id)],
-    queryFn: async () => {
-      const payload = await api.consultant(null, id);
-      return normalizeConsultant(payload?.data ?? payload);
-    },
+    queryKey: [...consultantsQueryKey, "public", "detail", String(id)],
+    queryFn: () => fetchPublicConsultant(id),
     enabled: (options.enabled ?? true) !== false && Boolean(id),
+    initialData: options.initialData,
+    staleTime: options.initialData ? 60 * 1000 : 0,
+  });
+}
+
+function normalizePublicConsultantService(item, servicesById, categoriesById) {
+  const serviceId = item.service_id ?? item.service?.id ?? null;
+  const service = serviceId != null ? servicesById.get(String(serviceId)) : null;
+  // Hizmet ya da kategorisi pasif/yok ise ön yüzde bağlantısı açılamaz.
+  if (!service || !service.is_active) return null;
+  const categoryId =
+    service.service_category_id ?? service.service_category?.id ?? null;
+  const category =
+    categoryId != null ? categoriesById.get(String(categoryId)) : null;
+  if (!category || !category.is_active) return null;
+  const categorySlug = category.slug || service.service_category?.slug || category.id;
+  const serviceSlug = service.slug || service.id;
+  return {
+    id: item.id,
+    service_id: service.id,
+    name: service.name ?? item.service?.name ?? `Hizmet #${service.id}`,
+    short_description: service.short_description ?? "",
+    duration: item.duration ?? null,
+    price: item.price ?? null,
+    category_name: category.name ?? "",
+    category_slug: String(categorySlug),
+    service_slug: String(serviceSlug),
+    sort_order: service.sort_order ?? 0,
+  };
+}
+
+/**
+ * Danışmanın verdiği aktif hizmetler (`GET /v1/consultants/{slug}/services`),
+ * ön yüz bağlantısı için kategori/hizmet slug'larıyla zenginleştirilmiş halde.
+ * Sunucu tarafında da kullanılabilir.
+ */
+export async function fetchPublicConsultantServices(slug) {
+  if (!slug) return [];
+  const [payload, servicesPayload, categoriesPayload] = await Promise.all([
+    api.consultantServicesForConsultant(null, encodeURIComponent(String(slug))),
+    api.services(null),
+    api.serviceCategories(null),
+  ]);
+  const data = payload?.data ?? payload;
+  const services = servicesPayload?.data ?? servicesPayload;
+  const categories = categoriesPayload?.data ?? categoriesPayload;
+  if (!Array.isArray(data) || !Array.isArray(services) || !Array.isArray(categories)) {
+    throw new ApiError("Beklenmeyen yanıt formatı");
+  }
+  const servicesById = new Map(
+    services.map((item) => [String(item.id), { ...item, is_active: Boolean(item.is_active) }])
+  );
+  const categoriesById = new Map(
+    categories.map((item) => [String(item.id), { ...item, is_active: Boolean(item.is_active) }])
+  );
+  return data
+    .filter((item) => item.is_active === undefined || Boolean(item.is_active))
+    .map((item) => normalizePublicConsultantService(item, servicesById, categoriesById))
+    .filter(Boolean)
+    .sort((a, b) => a.sort_order - b.sort_order || a.name.localeCompare(b.name, "tr"));
+}
+
+export function usePublicConsultantServicesQuery(slug, options = {}) {
+  return useQuery({
+    queryKey: [...consultantsQueryKey, "public", "services", String(slug ?? "")],
+    queryFn: () => fetchPublicConsultantServices(slug),
+    enabled: (options.enabled ?? true) !== false && Boolean(slug),
     initialData: options.initialData,
     staleTime: options.initialData ? 60 * 1000 : 0,
   });

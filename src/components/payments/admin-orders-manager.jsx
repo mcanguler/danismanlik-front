@@ -18,7 +18,7 @@ import {
   ORDER_STATUS_LABELS,
   useAdminOrdersQuery,
 } from "@/lib/orders";
-import { formatDateTimeTr, formatPrice } from "@/lib/format";
+import { formatAmount, formatDateTimeTr } from "@/lib/format";
 import { getQueryErrorMessage } from "@/lib/query-errors";
 import { cn } from "@/lib/utils";
 import { useUrlFilters } from "@/lib/use-url-filters";
@@ -202,7 +202,7 @@ export function AdminOrdersManager() {
                         </span>
                       </TableCell>
                       <TableCell className="whitespace-nowrap text-sm font-medium">
-                        {formatPrice(order.totalAmount)} {order.currency}
+                        {formatAmount(order.totalAmount, order.currency) ?? "—"}
                       </TableCell>
                       <TableCell>
                         <OrderStatusBadge status={order.status} />
@@ -242,7 +242,7 @@ export function AdminOrdersManager() {
                   </div>
                   <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-0.5 text-xs text-muted-foreground">
                     <span className="font-medium text-foreground">
-                      {formatPrice(order.totalAmount)} {order.currency}
+                      {formatAmount(order.totalAmount, order.currency) ?? "—"}
                     </span>
                     <span>{formatDateTimeTr(order.createdAt)}</span>
                   </div>

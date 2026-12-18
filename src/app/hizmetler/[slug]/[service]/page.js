@@ -52,16 +52,26 @@ export async function generateMetadata({ params }) {
   });
 }
 
-export default async function ServiceDetailRoute({ params }) {
-  const { slug, service: serviceKey } = await params;
+export default async function ServiceDetailRoute({ params, searchParams }) {
+  const [{ slug, service: serviceKey }, query] = await Promise.all([
+    params,
+    searchParams,
+  ]);
   const data = await loadServicePage(slug, serviceKey);
   if (!data) notFound();
+
+  // Danışman detayındaki "Randevu Al" bağlantısı: ?danisman=<danışman-slug>
+  const rawConsultant = Array.isArray(query?.danisman)
+    ? query.danisman[0]
+    : query?.danisman;
+  const preferredConsultant = rawConsultant ? String(rawConsultant) : null;
 
   return (
     <ServiceDetailPage
       categorySlug={slug}
       initialCategories={data.categories}
       initialServices={data.services}
+      preferredConsultant={preferredConsultant}
       serviceSlug={serviceKey}
     />
   );

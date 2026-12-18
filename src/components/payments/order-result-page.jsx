@@ -17,7 +17,7 @@ import { RequireAuth } from "@/components/require-auth";
 import { useAuth } from "@/lib/auth-hooks";
 import { api, ApiError } from "@/lib/api";
 import { getQueryErrorMessage } from "@/lib/query-errors";
-import { formatDateTimeTr, formatPrice } from "@/lib/format";
+import { formatAmount, formatDateTimeTr, formatPrice } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { marketingNavLinks } from "@/lib/marketing-nav";
 import { SiteHeader } from "@/components/marketing/site-header";
@@ -88,7 +88,7 @@ function OrderSummary({ order }) {
             {order?.orderNo ?? "—"}
           </p>
           <p className="mt-1 text-sm font-medium">
-            {formatPrice(order?.totalAmount)} {order?.currency ?? "TRY"}
+            {formatAmount(order?.totalAmount, order?.currency) ?? "—"}
           </p>
         </div>
         <StatusBadge status={order?.status} />

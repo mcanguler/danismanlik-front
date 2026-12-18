@@ -25,6 +25,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { ApiError } from "@/lib/api";
 import { toast } from "@/components/ui/toast";
+import { formatPrice } from "@/lib/format";
 import {
   useConsultantServicesQuery,
   useDeleteConsultantService,
@@ -143,8 +144,8 @@ export function ConsultantServicesManager() {
                       <TableCell className="text-muted-foreground">
                         {item.serviceName}
                       </TableCell>
-                      <TableCell className="text-muted-foreground">
-                        {item.price}
+                      <TableCell className="whitespace-nowrap tabular-nums text-muted-foreground">
+                        {formatPrice(item.price) ?? "—"}
                       </TableCell>
                       <TableCell className="text-muted-foreground">
                         {item.duration} dk
@@ -202,7 +203,7 @@ export function ConsultantServicesManager() {
                     <StatusBadge active={item.is_active} />
                   </div>
                   <div className="mt-2 flex flex-col gap-0.5 text-xs text-muted-foreground">
-                    <p>Fiyat: {item.price}</p>
+                    <p>Fiyat: {formatPrice(item.price) ?? "—"}</p>
                     <p>
                       Süre: {item.duration} dk · Mola: {item.break_duration} dk
                     </p>

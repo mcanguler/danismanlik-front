@@ -25,6 +25,7 @@ import {
 import { ApiError } from "@/lib/api";
 import { toast } from "@/components/ui/toast";
 import { StatusBadge } from "@/components/ui/status-badge";
+import { formatPhoneDisplay } from "@/components/phone-input";
 import {
   useConsultantsQuery,
   useDeleteConsultant,
@@ -37,6 +38,10 @@ const FILTERS = [
   { label: "Aktif", value: "1" },
   { label: "Pasif", value: "0" },
 ];
+
+function consultantPhone(item) {
+  return formatPhoneDisplay(item.user?.phone ?? item.phone) || "—";
+}
 
 function getErrorMessage(error) {
   if (error instanceof ApiError) return error.message;
@@ -149,7 +154,8 @@ export function ConsultantsManager() {
                 <TableHeader>
                   <TableRow>
                     <TableHead className="pl-4">Danışman</TableHead>
-                    <TableHead>Title</TableHead>
+                    <TableHead>Unvan</TableHead>
+                    <TableHead>Telefon</TableHead>
                     <TableHead>Slug</TableHead>
                     <TableHead>Durum</TableHead>
                     <TableHead className="pr-4 text-right">İşlemler</TableHead>
@@ -163,6 +169,9 @@ export function ConsultantsManager() {
                       </TableCell>
                       <TableCell className="text-muted-foreground">
                         {item.title || "—"}
+                      </TableCell>
+                      <TableCell className="whitespace-nowrap tabular-nums text-muted-foreground">
+                        {consultantPhone(item)}
                       </TableCell>
                       <TableCell className="text-muted-foreground">
                         {item.slug || "—"}
@@ -214,7 +223,10 @@ export function ConsultantsManager() {
                     </div>
                     <StatusBadge active={item.is_active} />
                   </div>
-                  <p className="mt-2 truncate text-xs text-muted-foreground">
+                  <p className="mt-2 truncate text-xs tabular-nums text-muted-foreground">
+                    Telefon: {consultantPhone(item)}
+                  </p>
+                  <p className="mt-0.5 truncate text-xs text-muted-foreground">
                     {item.slug ? `/${item.slug}` : "—"}
                   </p>
                   <div className="mt-3 flex items-center gap-2">

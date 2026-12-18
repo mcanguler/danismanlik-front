@@ -263,7 +263,11 @@ function MonthCalendar({ selectedDate, onSelectDate }) {
   );
 }
 
-export function ServiceBookingWizard({ service, offerings, offeringsPending }) {
+export function ServiceBookingWizard({
+  service,
+  offerings,
+  preferredConsultant = null,
+}) {
   const { status, user } = useAuth();
   const router = useRouter();
   const create = useCreateAppointment();
@@ -273,8 +277,14 @@ export function ServiceBookingWizard({ service, offerings, offeringsPending }) {
   const isStaff = status === "authenticated" && !isCustomer;
   const authResolved = status !== "loading";
 
-  const [step, setStep] = useState(0);
-  const [selectedConsultantId, setSelectedConsultantId] = useState(null);
+  // ?danisman=<slug> ile gelindiyse danışman önceden seçilir; birden çok
+  // danışman varsa doğrudan "Tarih ve Saat" adımından başlanır (geri dönülebilir).
+  const [step, setStep] = useState(() =>
+    preferredConsultant && offerings.length > 1 ? 1 : 0
+  );
+  const [selectedConsultantId, setSelectedConsultantId] = useState(
+    preferredConsultant
+  );
   const [date, setDate] = useState("");
   const [slot, setSlot] = useState(null);
   const [slotError, setSlotError] = useState(null);
@@ -663,6 +673,9 @@ export function ServiceBookingWizard({ service, offerings, offeringsPending }) {
       }
     );
   };
+
+  // Hizmeti veren aktif danışman yoksa takvim açılmaz (boş durum üst bileşende).
+  if (offerings.length === 0) return null;
 
   if (success) {
     return (

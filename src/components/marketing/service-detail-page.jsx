@@ -9,6 +9,7 @@ import {
   Headset,
   Info,
   Lock,
+  MessageCircle,
   MonitorSmartphone,
   RefreshCw,
   ShieldCheck,
@@ -109,9 +110,69 @@ function ServiceMedia({ src, alt }) {
   );
 }
 
+function NoConsultantCard() {
+  return (
+    <section className="w-full bg-canvas-pure rounded-2xl shadow-[0_8px_30px_rgba(92,29,36,0.04)] border border-border-delicate px-6 py-12 sm:py-14 flex flex-col items-center text-center gap-4">
+      <div className="w-12 h-12 rounded-full bg-blush-surface text-primary-container flex items-center justify-center">
+        <Info className="size-6" />
+      </div>
+      <h2 className="font-title-lg text-title-lg text-primary font-semibold">
+        Bu hizmet için şu anda uygun danışman bulunmuyor.
+      </h2>
+      <p className="max-w-md font-body-md text-body-md text-on-surface-variant">
+        Uygun bir danışman atandığında randevu takvimi burada açılacak. Bilgi
+        almak için bizimle iletişime geçebilir ya da diğer seanslarımıza göz
+        atabilirsiniz.
+      </p>
+      <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
+        <Link
+          className="inline-flex items-center justify-center gap-2 px-6 py-3 rounded-xl bg-primary-container text-on-primary font-label-lg text-label-lg shadow-md hover:bg-burgundy-light transition-all"
+          href="/iletisim"
+        >
+          <MessageCircle className="size-4" />
+          İletişime Geçin
+        </Link>
+        <Link
+          className="inline-flex items-center justify-center gap-2 px-6 py-3 rounded-xl bg-surface-container text-on-surface font-label-lg text-label-lg hover:bg-surface-container-high transition-colors"
+          href="/hizmetler"
+        >
+          Diğer Seanslar
+        </Link>
+      </div>
+    </section>
+  );
+}
+
+function OfferingsErrorCard({ onRetry }) {
+  return (
+    <section className="w-full flex flex-col items-center gap-3 rounded-2xl border border-destructive/20 bg-destructive/5 px-4 py-10 text-center">
+      <Info className="size-6 text-destructive" />
+      <p className="font-body-md text-body-md text-on-surface-variant">
+        Danışman bilgileri yüklenemedi. Lütfen tekrar deneyin.
+      </p>
+      <button
+        className="inline-flex items-center gap-2 px-6 py-2.5 rounded-xl bg-primary-container text-on-primary font-label-md text-label-md shadow-md hover:bg-burgundy-light transition-all"
+        onClick={onRetry}
+        type="button"
+      >
+        Tekrar Dene
+      </button>
+    </section>
+  );
+}
+
+function matchesConsultant(item, key) {
+  if (!key) return false;
+  return (
+    String(item.consultant.slug ?? "") === String(key) ||
+    String(item.consultant.id) === String(key)
+  );
+}
+
 export function ServiceDetailPage({
   categorySlug,
   serviceSlug,
+  preferredConsultant = null,
   initialCategories = [],
   initialServices = [],
 }) {
@@ -144,7 +205,13 @@ export function ServiceDetailPage({
     service ? service.id : undefined
   );
   const offerings = offeringsQuery.data ?? [];
-  const singleOffering = offerings.length === 1 ? offerings[0] : null;
+  const preferredOffering =
+    offerings.find((item) => matchesConsultant(item, preferredConsultant)) ??
+    null;
+  // Tek danışman varsa ya da ?danisman= ile danışman seçilmişse fiyatı göster.
+  const singleOffering =
+    offerings.length === 1 ? offerings[0] : preferredOffering;
+  const noConsultant = offeringsQuery.isSuccess && offerings.length === 0;
 
   const description = service?.description?.trim()
 
@@ -251,9 +318,11 @@ export function ServiceDetailPage({
                         Fiyat, seçeceğiniz danışmana göre belirlenir.
                       </span>
                     ) : null}
-                    <span className="ml-0 px-2.5 py-0.5 rounded-full bg-tertiary-fixed text-on-tertiary-fixed font-label-sm text-label-sm font-semibold">
-                      Kişiye Özel
-                    </span>
+                    {offerings.length > 0 && (
+                      <span className="ml-0 px-2.5 py-0.5 rounded-full bg-tertiary-fixed text-on-tertiary-fixed font-label-sm text-label-sm font-semibold">
+                        Kişiye Özel
+                      </span>
+                    )}
                   </div>
                 </div>
                 <div className="space-y-4 text-on-surface-variant font-body-md text-body-md leading-relaxed">
@@ -290,11 +359,22 @@ export function ServiceDetailPage({
               </div>
             </section>
 
-            <ServiceBookingWizard
-              offerings={offerings}
-              offeringsPending={offeringsQuery.isPending}
-              service={service}
-            />
+            {offeringsQuery.isPending ? (
+              <div className="w-full space-y-4">
+                <div className="h-16 w-full rounded-2xl bg-surface-container-low animate-pulse" />
+                <div className="h-72 w-full rounded-2xl bg-surface-container-low animate-pulse" />
+              </div>
+            ) : offeringsQuery.isError ? (
+              <OfferingsErrorCard onRetry={() => offeringsQuery.refetch()} />
+            ) : noConsultant ? (
+              <NoConsultantCard />
+            ) : (
+              <ServiceBookingWizard
+                offerings={offerings}
+                preferredConsultant={preferredOffering ? preferredConsultant : null}
+                service={service}
+              />
+            )}
           </>
         )}
 

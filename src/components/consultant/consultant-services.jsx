@@ -47,6 +47,11 @@ import {
   useUpdateConsultantService,
 } from "@/lib/consultant-services";
 import { AdminFormPage } from "@/components/admin/admin-form-page";
+import {
+  BREAK_DURATION_MAX_MINUTES,
+  DURATION_MAX_MINUTES,
+  consultantServiceNumberFields,
+} from "@/components/consultant-services/consultant-service-fields";
 
 const LIST_PATH = "/dashboard/consultant/hizmetlerim";
 
@@ -58,17 +63,7 @@ const consultantServiceSchema = z.object({
     .number({ message: "Hizmet seçin" })
     .int({ message: "Hizmet seçin" })
     .min(1, "Hizmet seçin"),
-  price: z.coerce
-    .number({ message: "Geçerli bir fiyat girin" })
-    .min(0, "Fiyat 0 veya daha büyük olmalıdır"),
-  duration: z.coerce
-    .number({ message: "Geçerli bir süre girin" })
-    .int({ message: "Süre tam sayı olmalıdır" })
-    .min(1, "Süre en az 1 dakika olmalıdır"),
-  break_duration: z.coerce
-    .number({ message: "Geçerli bir mola süresi girin" })
-    .int({ message: "Mola süresi tam sayı olmalıdır" })
-    .min(0, "Mola süresi 0 veya daha büyük olmalıdır"),
+  ...consultantServiceNumberFields,
   is_active: z.boolean(),
 });
 
@@ -449,7 +444,7 @@ function ConsultantServiceForm({ isEdit, item }) {
         )}
       />
       <div className="flex flex-col gap-1.5">
-        <Label htmlFor="price">Fiyat</Label>
+        <Label htmlFor="price">Fiyat (TL)</Label>
         <Input
           id="price"
           type="number"
@@ -457,9 +452,13 @@ function ConsultantServiceForm({ isEdit, item }) {
           min="0"
           step="0.01"
           placeholder="Örn. 150"
+          aria-describedby="price-help"
           aria-invalid={Boolean(form.formState.errors.price)}
           {...form.register("price")}
         />
+        <p id="price-help" className="text-xs text-muted-foreground">
+          Zorunlu. 0 girilirse seans ücretsiz olur.
+        </p>
         {form.formState.errors.price && (
           <p className="text-xs text-destructive">
             {form.formState.errors.price.message}
@@ -467,12 +466,15 @@ function ConsultantServiceForm({ isEdit, item }) {
         )}
       </div>
       <div className="flex flex-col gap-1.5">
-        <Label htmlFor="duration">Süre (dakika)</Label>
+        <Label htmlFor="duration">
+          Süre (dakika, en fazla {DURATION_MAX_MINUTES})
+        </Label>
         <Input
           id="duration"
           type="number"
           inputMode="numeric"
           min="1"
+          max={DURATION_MAX_MINUTES}
           step="1"
           placeholder="Örn. 60"
           aria-invalid={Boolean(form.formState.errors.duration)}
@@ -485,12 +487,15 @@ function ConsultantServiceForm({ isEdit, item }) {
         )}
       </div>
       <div className="flex flex-col gap-1.5">
-        <Label htmlFor="break_duration">Mola Süresi (dakika)</Label>
+        <Label htmlFor="break_duration">
+          Mola Süresi (dakika, en fazla {BREAK_DURATION_MAX_MINUTES})
+        </Label>
         <Input
           id="break_duration"
           type="number"
           inputMode="numeric"
           min="0"
+          max={BREAK_DURATION_MAX_MINUTES}
           step="1"
           placeholder="Örn. 15"
           aria-invalid={Boolean(form.formState.errors.break_duration)}

@@ -8,10 +8,12 @@ import {
   LoaderCircle,
   Pencil,
   Plus,
+  Search,
   Trash2,
   Tags,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import {
   Table,
@@ -41,6 +43,22 @@ import {
 
 const LIST_PATH = "/dashboard/admin/hizmet-kategorileri";
 
+const STATUS_FILTERS = [
+  { label: "Tümü", value: "all" },
+  { label: "Aktif", value: "1" },
+  { label: "Pasif", value: "0" },
+];
+
+function normalizeSearch(value) {
+  return String(value ?? "").trim().toLocaleLowerCase("tr-TR");
+}
+
+// API `services_count` döndürmüyorsa null (sütunda "—").
+function servicesCountOf(category) {
+  const count = Number(category?.services_count);
+  return category?.services_count == null || Number.isNaN(count) ? null : count;
+}
+
 function getErrorMessage(error) {
   if (error instanceof ApiError) return error.message;
   return "Beklenmeyen bir hata oluştu";
@@ -62,11 +80,30 @@ export function ServiceCategoriesManager() {
   const [deleting, setDeleting] = useState(null);
   const deleteMutation = useDeleteServiceCategory();
 
+  const [search, setSearch] = useState("");
+  const [status, setStatus] = useState("all");
+
   const query = useServiceCategoriesQuery();
   const categories = query.data ?? [];
+  const searchTerm = normalizeSearch(search);
+  const isFiltered = searchTerm !== "" || status !== "all";
+  const filteredCategories = categories.filter((item) => {
+    if (status !== "all" && String(Number(item.is_active)) !== status) {
+      return false;
+    }
+    if (searchTerm && !normalizeSearch(item.name).includes(searchTerm)) {
+      return false;
+    }
+    return true;
+  });
+  const clearFilters = () => {
+    setSearch("");
+    setStatus("all");
+  };
+  const deletingServicesCount = servicesCountOf(deleting) ?? 0;
 
   const handleDelete = () => {
-    if (!deleting) return;
+    if (!deleting || deletingServicesCount > 0) return;
     deleteMutation.mutate(deleting.id, {
       onSuccess: () => {
         toast.add({ title: "Kategori silindi", type: "success" });
@@ -91,7 +128,9 @@ export function ServiceCategoriesManager() {
             Hizmet Kategorileri
           </h1>
           <p className="mt-0.5 text-sm text-muted-foreground">
-            {categories.length} kategori
+            {isFiltered
+              ? `${filteredCategories.length} / ${categories.length} kategori`
+              : `${categories.length} kategori`}
           </p>
         </div>
         <Button
@@ -102,6 +141,33 @@ export function ServiceCategoriesManager() {
           <Plus className="size-4" />
           Yeni Kategori
         </Button>
+      </div>
+
+      <div className="mt-4 flex flex-wrap items-center gap-2">
+        <div className="relative w-full sm:w-64">
+          <Search className="absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
+          <Input
+            aria-label="Kategori ara"
+            className="pl-8"
+            onChange={(event) => setSearch(event.target.value)}
+            placeholder="Kategori adı ara"
+            type="search"
+            value={search}
+          />
+        </div>
+        <div className="flex items-center gap-1.5">
+          {STATUS_FILTERS.map(({ label, value }) => (
+            <Button
+              key={value}
+              size="sm"
+              variant={status === value ? "default" : "outline"}
+              onClick={() => setStatus(value)}
+              aria-pressed={status === value}
+            >
+              {label}
+            </Button>
+          ))}
+        </div>
       </div>
 
       <div className="mt-4">
@@ -140,22 +206,37 @@ export function ServiceCategoriesManager() {
           </div>
         )}
 
-        {query.isSuccess && categories.length > 0 && (
+        {query.isSuccess &&
+          categories.length > 0 &&
+          filteredCategories.length === 0 && (
+            <div className="flex flex-col items-center gap-3 rounded-xl border px-4 py-14 text-center">
+              <Search className="size-7 text-muted-foreground" />
+              <p className="text-sm font-medium">
+                Filtreye uygun kategori bulunamadı
+              </p>
+              <Button variant="outline" onClick={clearFilters}>
+                Filtreleri temizle
+              </Button>
+            </div>
+          )}
+
+        {query.isSuccess && filteredCategories.length > 0 && (
           <>
             <div className="hidden overflow-hidden rounded-xl border md:block">
               <Table>
                 <TableHeader>
                   <TableRow>
                     <TableHead className="pl-4 w-14">Görsel</TableHead>
-                    <TableHead>Name</TableHead>
+                    <TableHead>Ad</TableHead>
                     <TableHead>Slug</TableHead>
+                    <TableHead>Hizmet Sayısı</TableHead>
                     <TableHead>Durum</TableHead>
                     <TableHead>Sıra</TableHead>
                     <TableHead className="pr-4 text-right">İşlemler</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {categories.map((item) => (
+                  {filteredCategories.map((item) => (
                     <TableRow key={item.id}>
                       <TableCell className="pl-4">
                         <CategoryAvatar category={item} />
@@ -165,6 +246,9 @@ export function ServiceCategoriesManager() {
                       </TableCell>
                       <TableCell className="text-muted-foreground">
                         {item.slug || "—"}
+                      </TableCell>
+                      <TableCell className="tabular-nums text-muted-foreground">
+                        {servicesCountOf(item) ?? "—"}
                       </TableCell>
                       <TableCell>
                         <StatusBadge active={item.is_active} />
@@ -200,7 +284,7 @@ export function ServiceCategoriesManager() {
             </div>
 
             <div className="flex flex-col gap-3 md:hidden">
-              {categories.map((item) => (
+              {filteredCategories.map((item) => (
                 <div
                   key={item.id}
                   className="rounded-xl border bg-card p-4"
@@ -217,7 +301,8 @@ export function ServiceCategoriesManager() {
                   </div>
                   <div className="mt-3 flex items-center justify-between gap-2">
                     <p className="text-xs text-muted-foreground">
-                      Sıra: {item.sort_order}
+                      Sıra: {item.sort_order} · Hizmet:{" "}
+                      {servicesCountOf(item) ?? "—"}
                     </p>
                     <div className="flex items-center gap-2">
                       <Button
@@ -257,8 +342,17 @@ export function ServiceCategoriesManager() {
           <AlertDialogHeader>
             <AlertDialogTitle>Kategoriyi sil</AlertDialogTitle>
             <AlertDialogDescription>
-              &quot;{deleting?.name ?? ""}&quot; silinecek. Bu işlem geri
-              alınamaz.
+              {deletingServicesCount > 0 ? (
+                <>
+                  Bu kategoride {deletingServicesCount} hizmet var, önce
+                  hizmetleri taşıyın veya silin.
+                </>
+              ) : (
+                <>
+                  &quot;{deleting?.name ?? ""}&quot; silinecek. Bu işlem geri
+                  alınamaz.
+                </>
+              )}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
@@ -267,7 +361,7 @@ export function ServiceCategoriesManager() {
               variant="destructive"
               className="h-10"
               onClick={handleDelete}
-              disabled={deleteMutation.isPending}
+              disabled={deleteMutation.isPending || deletingServicesCount > 0}
             >
               {deleteMutation.isPending && (
                 <LoaderCircle className="size-4 animate-spin" />

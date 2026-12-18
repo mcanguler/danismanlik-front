@@ -30,7 +30,7 @@ import {
   useCustomerDetailQuery,
   useUpdateCustomerStatus,
 } from "@/lib/customers";
-import { formatDateTimeTr, formatPrice } from "@/lib/format";
+import { formatAmount, formatDateTimeTr, formatPrice } from "@/lib/format";
 import {
   normalizeOrder,
   normalizePayment,
@@ -292,7 +292,7 @@ function PaymentRow({ payment }) {
           {payment.merchantOid ?? "—"}
         </p>
         <p className="mt-0.5 truncate text-sm font-medium">
-          {formatPrice(payment.amount) ?? "—"} {payment.currency}
+          {formatAmount(payment.amount, payment.currency) ?? "—"}
         </p>
         <p className="mt-0.5 truncate text-xs text-muted-foreground">
           {payment.provider ?? "—"} · {formatDateTimeTr(payment.createdAt) ?? "—"}

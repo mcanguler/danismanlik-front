@@ -615,32 +615,51 @@ export function ServicesPageShell({ children }) {
 const DEFAULT_HERO_DESCRIPTION =
   "İlişkilerinizdeki tekrar eden tıkanıklıkları, bastırılmış dişil enerji blokajlarını ve derin bağlanma yaralarını Sümeyra Aydın rehberliğinde; şefkatli, yargısız ve güvenli bir alanda kalıcı çözüme dönüştürün.";
 
-export function ServiceCategoriesPage({ initialCategories = [] }) {
+export function ServiceCategoriesPage({
+  initialCategories = [],
+  initialServices = [],
+}) {
   const query = usePublicServiceCategoriesQuery({}, {
     initialData: initialCategories.length > 0 ? initialCategories : undefined,
   });
-  const categories = useMemo(
-    () => sortItems((query.data ?? []).filter((item) => item.is_active)),
-    [query.data]
-  );
+  const servicesQuery = usePublicServicesQuery({}, {
+    initialData: initialServices.length > 0 ? initialServices : undefined,
+  });
+  const categories = useMemo(() => {
+    const active = (query.data ?? []).filter((item) => item.is_active);
+    // Hizmeti olmayan kategoriler listelenmez (tıklayınca boş sayfa açılıyordu).
+    // Hizmet listesi alınamazsa kategoriler filtrelenmeden gösterilir.
+    if (!servicesQuery.isSuccess) return sortItems(active);
+    const withServices = new Set(
+      (servicesQuery.data ?? [])
+        .filter((item) => item.is_active)
+        .map((item) => String(item.service_category_id))
+    );
+    return sortItems(
+      active.filter((item) => withServices.has(String(item.id)))
+    );
+  }, [query.data, servicesQuery.isSuccess, servicesQuery.data]);
+  const pending =
+    query.isPending || (servicesQuery.isPending && servicesQuery.fetchStatus !== "idle");
 
   return (
     <ServicesPageShell>
 
       <PackagesSection>
-        {query.isPending && <GridSkeleton count={4} />}
+        {pending && <GridSkeleton count={4} />}
         {query.isError && (
           <GridMessage>
             Hizmet kategorileri yüklenemedi. Lütfen sayfayı yenileyip tekrar
             deneyin.
           </GridMessage>
         )}
-        {query.isSuccess && categories.length === 0 && (
+        {!pending && query.isSuccess && categories.length === 0 && (
           <GridMessage>Henüz hizmet kategorisi bulunmuyor.</GridMessage>
         )}
-        {categories.map((category) => (
-          <CategoryCard category={category} key={category.id} />
-        ))}
+        {!pending &&
+          categories.map((category) => (
+            <CategoryCard category={category} key={category.id} />
+          ))}
       </PackagesSection>
       {/*<VoiceQuestionBanner />*/}
       {/*<ProcessSection />*/}

@@ -1,14 +1,16 @@
 import { cache } from "react";
 import { ServiceCategoriesPage } from "@/components/marketing/services-page";
 import { fetchPublicServiceCategories } from "@/lib/service-categories";
+import { fetchPublicServices } from "@/lib/services";
 import { buildMetadata, getSeoSettings } from "@/lib/seo";
 
 const loadCatalogData = cache(async () => {
-  const [categories, seo] = await Promise.all([
+  const [categories, services, seo] = await Promise.all([
     fetchPublicServiceCategories().catch(() => []),
+    fetchPublicServices().catch(() => []),
     getSeoSettings(),
   ]);
-  return { categories, seo };
+  return { categories, services, seo };
 });
 
 export async function generateMetadata() {
@@ -23,6 +25,11 @@ export async function generateMetadata() {
 }
 
 export default async function ServicesCatalogRoute() {
-  const { categories } = await loadCatalogData();
-  return <ServiceCategoriesPage initialCategories={categories} />;
+  const { categories, services } = await loadCatalogData();
+  return (
+    <ServiceCategoriesPage
+      initialCategories={categories}
+      initialServices={services}
+    />
+  );
 }

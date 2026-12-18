@@ -19,10 +19,22 @@ export function ImageUploadField({
   // "row": kompakt yatay satır (varsayılan). "cover": büyük kare önizleme,
   // dar kolonlar ve kapak görselleri için dikey düzen.
   variant = "row",
+  // Önerilen ölçü/oran metni (ör. "Önerilen: 1200×900 px (4:3)").
+  hint,
+  // Önizleme oranı (CSS aspect-ratio, ör. "4 / 3"). Verilmezse kare.
+  aspect,
 }) {
   const inputRef = useRef(null);
   const [selected, setSelected] = useState(null);
   const [dragging, setDragging] = useState(false);
+  // Seçim anında oluşan hata alanın kendi durumunda tutulur; böylece form
+  // yeniden çizilmeyi beklemeden hemen görünür.
+  const [selectError, setSelectError] = useState(null);
+  // Geçerli bir dosya seçildiğinde o anki dış hata gizlenir (yeni bir dış
+  // hata gelirse yeniden görünür).
+  const [dismissedError, setDismissedError] = useState(null);
+  const shownError =
+    selectError || (error && error !== dismissedError ? error : null);
 
   const previewSrc = selected?.url || (removed ? "" : existingUrl);
   const hasNewFile = Boolean(selected);
@@ -32,7 +44,17 @@ export function ImageUploadField({
   const acceptFile = (file) => {
     if (!file) return;
     const result = onSelect?.(file);
+    // onSelect bir hata metni döndürürse: önceki seçim bırakılır, hata
+    // hemen alanda gösterilir.
+    if (typeof result === "string" && result) {
+      if (selected?.url) URL.revokeObjectURL(selected.url);
+      setSelected(null);
+      setSelectError(result);
+      return;
+    }
     if (result === false) return;
+    setSelectError(null);
+    setDismissedError(error ?? null);
     if (selected?.url) URL.revokeObjectURL(selected.url);
     setSelected({ file, url: URL.createObjectURL(file) });
   };
@@ -46,8 +68,13 @@ export function ImageUploadField({
   const handleClearSelection = () => {
     if (selected?.url) URL.revokeObjectURL(selected.url);
     setSelected(null);
+    setSelectError(null);
     onClearSelection?.();
   };
+
+  const hintText = hint ? (
+    <p className="text-xs text-muted-foreground">{hint}</p>
+  ) : null;
 
   if (variant === "cover") {
     const dropProps = disabled
@@ -86,9 +113,13 @@ export function ImageUploadField({
           >
             <button
               aria-label="Görseli değiştir"
-              className="group relative block aspect-square w-full disabled:cursor-not-allowed"
+              className={cn(
+                "group relative block w-full disabled:cursor-not-allowed",
+                !aspect && "aspect-square"
+              )}
               disabled={disabled}
               onClick={openPicker}
+              style={aspect ? { aspectRatio: aspect } : undefined}
               type="button"
             >
               {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -154,11 +185,13 @@ export function ImageUploadField({
         ) : (
           <button
             className={cn(
-              "flex aspect-square w-full flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed border-input px-4 text-center transition-colors hover:border-ring/60 hover:bg-accent/40 disabled:cursor-not-allowed disabled:opacity-50",
+              "flex w-full flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed border-input px-4 text-center transition-colors hover:border-ring/60 hover:bg-accent/40 disabled:cursor-not-allowed disabled:opacity-50",
+              !aspect && "aspect-square",
               dragging && "border-ring bg-accent/40"
             )}
             disabled={disabled}
             onClick={openPicker}
+            style={aspect ? { aspectRatio: aspect } : undefined}
             type="button"
             {...dropProps}
           >
@@ -190,7 +223,22 @@ export function ImageUploadField({
             )}
           </div>
         )}
-        {error && <p className="text-xs text-destructive">{error}</p>}
+        {hintText}
+        {shownError && (
+          <p className="text-xs text-destructive" role="alert">
+            {shownError}
+            {selectError && (
+              <button
+                className="ml-2 font-medium underline underline-offset-2"
+                disabled={disabled}
+                onClick={handleClearSelection}
+                type="button"
+              >
+                Seçimi temizle
+              </button>
+            )}
+          </p>
+        )}
       </div>
     );
   }
@@ -211,8 +259,12 @@ export function ImageUploadField({
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
             alt="Görsel önizleme"
-            className="size-16 shrink-0 rounded-md border border-border object-cover"
+            className={cn(
+              "shrink-0 rounded-md border border-border object-cover",
+              aspect ? "h-20 w-auto" : "size-16"
+            )}
             src={previewSrc}
+            style={aspect ? { aspectRatio: aspect } : undefined}
           />
           <div className="min-w-0 flex-1">
             <p className="truncate text-sm font-medium">
@@ -293,7 +345,22 @@ export function ImageUploadField({
           Mevcut görsel kaydedildiğinde kaldırılacak
         </p>
       )}
-      {error && <p className="text-xs text-destructive">{error}</p>}
+      {hintText}
+      {shownError && (
+        <p className="text-xs text-destructive" role="alert">
+          {shownError}
+          {selectError && (
+            <button
+              className="ml-2 font-medium underline underline-offset-2"
+              disabled={disabled}
+              onClick={handleClearSelection}
+              type="button"
+            >
+              Seçimi temizle
+            </button>
+          )}
+        </p>
+      )}
     </div>
   );
 }

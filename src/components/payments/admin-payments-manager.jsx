@@ -17,7 +17,7 @@ import {
   PAYMENT_STATUS_LABELS,
   useAdminPaymentsQuery,
 } from "@/lib/orders";
-import { formatDateTimeTr, formatPrice } from "@/lib/format";
+import { formatAmount, formatDateTimeTr } from "@/lib/format";
 import { getQueryErrorMessage } from "@/lib/query-errors";
 import { cn } from "@/lib/utils";
 import { useUrlFilters } from "@/lib/use-url-filters";
@@ -176,7 +176,7 @@ export function AdminPaymentsManager() {
                         {payment.order?.order_no ?? "—"}
                       </TableCell>
                       <TableCell className="whitespace-nowrap text-sm font-medium">
-                        {formatPrice(payment.amount)} {payment.currency}
+                        {formatAmount(payment.amount, payment.currency) ?? "—"}
                       </TableCell>
                       <TableCell className="text-sm text-muted-foreground">
                         {payment.provider}
@@ -216,7 +216,7 @@ export function AdminPaymentsManager() {
                   </div>
                   <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-0.5 text-xs text-muted-foreground">
                     <span className="font-medium text-foreground">
-                      {formatPrice(payment.amount)} {payment.currency}
+                      {formatAmount(payment.amount, payment.currency) ?? "—"}
                     </span>
                     <span>{payment.provider}</span>
                     <span>{payment.paymentType ?? "—"}</span>

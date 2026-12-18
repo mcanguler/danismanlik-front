@@ -3,7 +3,7 @@
 import { PasswordInput } from "@/components/ui/password-input";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Controller, useForm } from "react-hook-form";
+import { Controller, useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { LoaderCircle } from "lucide-react";
@@ -14,6 +14,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Switch } from "@/components/ui/switch";
 import { PhoneInput, normalizePhoneToE164 } from "@/components/phone-input";
 import { ApiError } from "@/lib/api";
+import { slugify } from "@/lib/slugify";
 import { toast } from "@/components/ui/toast";
 import {
   IMAGE_ALLOWED_MIME_TYPES,
@@ -31,7 +32,23 @@ import { ConsultantCertificatesManager } from "@/components/consultants/consulta
 import { AdminFormPage } from "@/components/admin/admin-form-page";
 
 const slugRegex = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
-const phoneRegex = /^\+\d{8,15}$/;
+
+// E.164: Türkiye (+90) için alan koduyla tam 10 hane, diğer ülkelerde
+// ülke kodu dahil 8–15 hane.
+function phoneError(value) {
+  if (!value) return null;
+  if (!/^\+\d+$/.test(value)) return "Geçerli bir telefon numarası girin";
+  const digits = value.slice(1);
+  if (digits.length <= 3) return "Telefon numarası zorunludur";
+  if (digits.startsWith("90")) {
+    return digits.length === 12
+      ? null
+      : "Geçerli bir telefon numarası girin: Türkiye numarası alan koduyla birlikte 10 hanelidir (ör. 532 123 45 67)";
+  }
+  return digits.length >= 8 && digits.length <= 15
+    ? null
+    : "Geçerli bir telefon numarası girin: ülke kodu dahil 8–15 hane olmalıdır";
+}
 
 const baseFields = {
   first_name: z.string().min(1, "Ad zorunludur"),
@@ -39,13 +56,16 @@ const baseFields = {
   phone: z
     .string()
     .min(1, "Telefon numarası zorunludur")
-    .regex(phoneRegex, "Geçerli bir telefon numarası girin"),
+    .superRefine((value, ctx) => {
+      const message = phoneError(value);
+      if (message) ctx.addIssue({ code: "custom", message });
+    }),
   email: z
     .string()
     .min(1, "E-posta zorunludur")
     .trim()
     .email("Geçerli bir e-posta girin"),
-  title: z.string().min(1, "Title zorunludur"),
+  title: z.string().trim().min(1, "Unvan zorunludur"),
   biography: z.string(),
   education: z.string(),
   experience: z.string(),
@@ -201,6 +221,14 @@ function ConsultantForm({ isEdit, consultant }) {
     defaultValues: toFormValues(consultant),
   });
   const [profileImageRemoved, setProfileImageRemoved] = useState(false);
+  // Oluşturmada slug ad-soyaddan önerilir (yer tutucu olarak). Alan boş
+  // bırakılırsa backend aynı öneriyi çakışmasız biçimde üretir.
+  const firstName = useWatch({ control: form.control, name: "first_name" }) ?? "";
+  const lastName = useWatch({ control: form.control, name: "last_name" }) ?? "";
+  const suggestedSlug = isEdit ? "" : slugify(`${firstName} ${lastName}`);
+  const biography = useWatch({ control: form.control, name: "biography" }) ?? "";
+  const education = useWatch({ control: form.control, name: "education" }) ?? "";
+  const experience = useWatch({ control: form.control, name: "experience" }) ?? "";
 
   const handleError = (error) => {
     if (error instanceof ApiError) {
@@ -247,7 +275,7 @@ function ConsultantForm({ isEdit, consultant }) {
         payload = buildFormData({
           _method: "PUT",
           ...fields,
-          image_remove: 1,
+          profile_image_remove: 1,
         });
       } else {
         payload = fields;
@@ -266,7 +294,7 @@ function ConsultantForm({ isEdit, consultant }) {
     }
 
     const payload = buildFormData(fields);
-    if (hasNewImage) payload.append("image", profile_image);
+    if (hasNewImage) payload.append("profile_image", profile_image);
     create.mutate(payload, {
       onSuccess: () => {
         toast.add({ title: "Danışman oluşturuldu", type: "success" });
@@ -386,7 +414,7 @@ function ConsultantForm({ isEdit, consultant }) {
         )}
       </div>
       <div className="flex flex-col gap-1.5">
-        <Label htmlFor="title">Title</Label>
+        <Label htmlFor="title">Unvan</Label>
         <Input
           id="title"
           type="text"
@@ -401,11 +429,17 @@ function ConsultantForm({ isEdit, consultant }) {
         )}
       </div>
       <div className="flex flex-col gap-1.5">
-        <Label htmlFor="biography">Biyografi</Label>
+        <div className="flex items-center justify-between gap-2">
+          <Label htmlFor="biography">Biyografi</Label>
+          <span className="text-xs tabular-nums text-muted-foreground">
+            {biography.length} karakter
+          </span>
+        </div>
         <Textarea
           id="biography"
-          rows={3}
-          placeholder="Danışman hakkında kısa bilgi"
+          rows={8}
+          className="min-h-[calc(8lh_+_1rem)]"
+          placeholder="Danışman hakkında bilgi (danışman detay sayfasında gösterilir)"
           {...form.register("biography")}
         />
         {form.formState.errors.biography && (
@@ -415,11 +449,17 @@ function ConsultantForm({ isEdit, consultant }) {
         )}
       </div>
       <div className="flex flex-col gap-1.5">
-        <Label htmlFor="education">Eğitim</Label>
+        <div className="flex items-center justify-between gap-2">
+          <Label htmlFor="education">Eğitim</Label>
+          <span className="text-xs tabular-nums text-muted-foreground">
+            {education.length} karakter
+          </span>
+        </div>
         <Textarea
           id="education"
-          rows={2}
-          placeholder="Eğitim bilgileri"
+          rows={5}
+          className="min-h-[calc(5lh_+_1rem)]"
+          placeholder="Eğitim bilgileri (her satıra bir madde yazabilirsiniz)"
           {...form.register("education")}
         />
         {form.formState.errors.education && (
@@ -429,11 +469,17 @@ function ConsultantForm({ isEdit, consultant }) {
         )}
       </div>
       <div className="flex flex-col gap-1.5">
-        <Label htmlFor="experience">Deneyim</Label>
+        <div className="flex items-center justify-between gap-2">
+          <Label htmlFor="experience">Deneyim</Label>
+          <span className="text-xs tabular-nums text-muted-foreground">
+            {experience.length} karakter
+          </span>
+        </div>
         <Textarea
           id="experience"
-          rows={2}
-          placeholder="Deneyim bilgileri"
+          rows={5}
+          className="min-h-[calc(5lh_+_1rem)]"
+          placeholder="Deneyim bilgileri (her satıra bir madde yazabilirsiniz)"
           {...form.register("experience")}
         />
         {form.formState.errors.experience && (
@@ -449,9 +495,11 @@ function ConsultantForm({ isEdit, consultant }) {
           name="profile_image"
           render={({ field }) => (
             <ImageUploadField
+              aspect="4 / 5"
               disabled={mutation.isPending}
               error={form.formState.errors.profile_image?.message}
               existingUrl={isEdit ? (consultant.profile_image ?? "") : ""}
+              hint="Önerilen: 800×1000 px (4:5). Detay sayfasında 4:5, danışman kartlarında kare kırpılarak gösterilir; yüzü ortada ve üst kısımda tutun."
               id="profile_image"
               removed={profileImageRemoved}
               onClearSelection={() => field.onChange(null)}
@@ -460,12 +508,12 @@ function ConsultantForm({ isEdit, consultant }) {
               }
               onSelect={(file) => {
                 const fileError = imageFileError(file);
-                if (fileError) {
-                  form.setError("profile_image", { message: fileError });
-                  return false;
-                }
-                setProfileImageRemoved(false);
+                // Geçersiz dosya da alana yazılır: hata hemen gösterilir ve
+                // şema kaydı engeller.
                 field.onChange(file);
+                if (fileError) return fileError;
+                form.clearErrors("profile_image");
+                setProfileImageRemoved(false);
                 return true;
               }}
               onUndoRemoveExisting={
@@ -480,13 +528,26 @@ function ConsultantForm({ isEdit, consultant }) {
         <Input
           id="slug"
           type="text"
-          placeholder="ornek-danisman"
+          placeholder={suggestedSlug || "ornek-danisman"}
           aria-invalid={Boolean(form.formState.errors.slug)}
           {...form.register("slug")}
         />
-        <p className="text-xs text-muted-foreground">
-          Boş bırakılırsa otomatik oluşturulur
-        </p>
+        {isEdit ? (
+          <>
+            <p className="text-xs text-muted-foreground">
+              Ad değiştirildiğinde slug değişmez.
+            </p>
+            <p className="text-xs text-amber-700 dark:text-amber-300">
+              Slug değişirse eski bağlantılar çalışmaz.
+            </p>
+          </>
+        ) : (
+          <p className="text-xs text-muted-foreground">
+            {suggestedSlug
+              ? `Boş bırakılırsa ad ve soyaddan oluşturulur: ${suggestedSlug}`
+              : "Boş bırakılırsa ad ve soyaddan otomatik oluşturulur"}
+          </p>
+        )}
         {form.formState.errors.slug && (
           <p className="text-xs text-destructive">
             {form.formState.errors.slug.message}

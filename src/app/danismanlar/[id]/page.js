@@ -1,7 +1,10 @@
 import { cache } from "react";
 import { notFound } from "next/navigation";
 import { ConsultantDetailPage } from "@/components/marketing/consultants-page";
-import { fetchPublicConsultants } from "@/lib/consultants";
+import {
+  fetchPublicConsultant,
+  fetchPublicConsultantServices,
+} from "@/lib/consultants";
 import { buildMetadata, getSeoSettings } from "@/lib/seo";
 
 function excerpt(text, maxLength = 160) {
@@ -12,15 +15,21 @@ function excerpt(text, maxLength = 160) {
 }
 
 // generateMetadata ve sayfa aynı isteği paylaşır (istek başına tek fetch).
+// Detay ucu (`GET /v1/consultants/{slug}`) sertifika ve galeriyi de döndürür;
+// liste ucu bunları yüklemediği için burada kullanılmaz.
+// Dönüş: { consultant } | null (bulunamadı) | { consultant: undefined } (geçici
+// hata — sayfa istemci tarafında yeniden dener, 404 verilmez).
 const loadConsultantPage = cache(async (id) => {
-  const consultants = await fetchPublicConsultants().catch(() => []);
-  const value = String(id ?? "");
-  const consultant =
-    consultants.find((item) => item.slug === value) ??
-    consultants.find((item) => String(item.id) === value) ??
-    null;
-  if (!consultant) return null;
-  return { consultant, consultants };
+  try {
+    const consultant = await fetchPublicConsultant(id);
+    if (!consultant) return null;
+    const services = await fetchPublicConsultantServices(consultant.slug).catch(
+      () => undefined
+    );
+    return { consultant, services };
+  } catch {
+    return { consultant: undefined, services: undefined };
+  }
 });
 
 export async function generateMetadata({ params }) {
@@ -59,6 +68,7 @@ export default async function ConsultantDetailRoute({ params }) {
     <ConsultantDetailPage
       id={id}
       initialConsultant={data.consultant}
+      initialServices={data.services}
     />
   );
 }

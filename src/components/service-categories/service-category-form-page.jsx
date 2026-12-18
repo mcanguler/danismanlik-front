@@ -34,7 +34,7 @@ import { AdminFormPage } from "@/components/admin/admin-form-page";
 const LIST_PATH = "/dashboard/admin/hizmet-kategorileri";
 
 const serviceCategorySchema = z.object({
-  name: z.string().min(1, "Name zorunludur"),
+  name: z.string().trim().min(1, "Ad zorunludur"),
   short_description: z.string().max(500, "En fazla 500 karakter olabilir"),
   content: z.string(),
   image: z
@@ -235,7 +235,7 @@ function ServiceCategoryForm({ isEdit, item }) {
   return (
     <form onSubmit={onSubmit} className="flex flex-col gap-4" noValidate>
       <div className="flex flex-col gap-1.5">
-        <Label htmlFor="name">Name</Label>
+        <Label htmlFor="name">Ad</Label>
         <Input
           id="name"
           type="text"
@@ -254,7 +254,10 @@ function ServiceCategoryForm({ isEdit, item }) {
           <Label htmlFor="slug">Slug</Label>
           <Input id="slug" type="text" value={item.slug} readOnly disabled />
           <p className="text-xs text-muted-foreground">
-            Name değişirse otomatik güncellenir
+            Ad değiştirildiğinde slug değişmez.
+          </p>
+          <p className="text-xs text-amber-700 dark:text-amber-300">
+            Slug değişirse eski bağlantılar çalışmaz.
           </p>
         </div>
       )}
@@ -277,9 +280,14 @@ function ServiceCategoryForm({ isEdit, item }) {
           rows={3}
           maxLength={500}
           placeholder="Kartlarda görünen kısa açıklama"
+          aria-describedby="short_description-help"
           aria-invalid={Boolean(form.formState.errors.short_description)}
           {...form.register("short_description")}
         />
+        <p id="short_description-help" className="text-xs text-muted-foreground">
+          Kategori kartlarında ve listelerde görünen 1-2 cümlelik özet.
+          Ayrıntılı metin için İçerik alanını kullanın.
+        </p>
         {form.formState.errors.short_description && (
           <p className="text-xs text-destructive">
             {form.formState.errors.short_description.message}
@@ -311,9 +319,11 @@ function ServiceCategoryForm({ isEdit, item }) {
           name="image"
           render={({ field }) => (
             <ImageUploadField
+              aspect="1 / 1"
               disabled={mutation.isPending}
               error={form.formState.errors.image?.message}
               existingUrl={isEdit ? (item.image ?? "") : ""}
+              hint="Önerilen: 800×800 px (1:1). Kategori kartlarında yuvarlak kırpılarak gösterilir; konuyu ortada tutun."
               id="image"
               removed={imageRemoved}
               onClearSelection={() => field.onChange(null)}
@@ -322,12 +332,12 @@ function ServiceCategoryForm({ isEdit, item }) {
               }
               onSelect={(file) => {
                 const fileError = imageFileError(file);
-                if (fileError) {
-                  form.setError("image", { message: fileError });
-                  return false;
-                }
-                setImageRemoved(false);
+                // Geçersiz dosya da alana yazılır: hata hemen gösterilir ve
+                // şema kaydı engeller.
                 field.onChange(file);
+                if (fileError) return fileError;
+                form.clearErrors("image");
+                setImageRemoved(false);
                 return true;
               }}
               onUndoRemoveExisting={
@@ -338,7 +348,7 @@ function ServiceCategoryForm({ isEdit, item }) {
         />
       </div>
       <div className="flex flex-col gap-1.5">
-        <Label htmlFor="seo_title">SEO Title</Label>
+        <Label htmlFor="seo_title">SEO Başlığı</Label>
         <Input
           id="seo_title"
           type="text"
@@ -352,7 +362,7 @@ function ServiceCategoryForm({ isEdit, item }) {
         )}
       </div>
       <div className="flex flex-col gap-1.5">
-        <Label htmlFor="seo_description">SEO Description</Label>
+        <Label htmlFor="seo_description">SEO Açıklaması</Label>
         <Textarea
           id="seo_description"
           rows={3}

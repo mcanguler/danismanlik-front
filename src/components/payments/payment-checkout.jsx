@@ -20,7 +20,7 @@ import { RequireAuth } from "@/components/require-auth";
 import { api, ApiError } from "@/lib/api";
 import { useQueryClient } from "@tanstack/react-query";
 import { getQueryErrorMessage } from "@/lib/query-errors";
-import { formatDateTimeTr, formatPrice } from "@/lib/format";
+import { formatAmount, formatDateTimeTr, formatPrice } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { marketingNavLinks } from "@/lib/marketing-nav";
 import { SiteHeader } from "@/components/marketing/site-header";
@@ -290,7 +290,7 @@ export function PaymentCheckout({ orderId }) {
             {order?.orderNo ?? `#${orderId}`}
           </span>
           <span className="font-semibold text-primary">
-            {formatPrice(order?.totalAmount)} {order?.currency ?? "TRY"}
+            {formatAmount(order?.totalAmount, order?.currency) ?? "—"}
           </span>
         </div>
         {items.length > 0 && (
