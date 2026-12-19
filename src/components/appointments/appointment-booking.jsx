@@ -1,8 +1,16 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { BadgeCheck, CircleAlert, LoaderCircle, Search } from "lucide-react";
+import {
+  BadgeCheck,
+  CircleAlert,
+  Info,
+  LoaderCircle,
+  Search,
+  TriangleAlert,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -43,7 +51,54 @@ const FIELD_ERROR_KEYS = [
   "start_at",
   "end_at",
   "notes",
+  "payment_received",
+  "meeting_url",
 ];
+
+// P06-B08: Panel randevusunda ödeme durumu seçimi (backend `payment_received`).
+const PAYMENT_RECEIVED_OPTIONS = [
+  {
+    value: "yes",
+    label: "Ödeme alındı",
+    description: "Randevu onaylanır ve ödemesi alınmış olarak kaydedilir.",
+  },
+  {
+    value: "no",
+    label: "Ödeme alınmadı",
+    description: "Randevu ödemesiz olarak onaylanır.",
+  },
+];
+
+function isValidMeetingUrl(value) {
+  if (!value) return true;
+  try {
+    const url = new URL(value);
+    return url.protocol === "https:" && value.length <= 500;
+  } catch {
+    return false;
+  }
+}
+
+function SlotButton({ slot, selected, onSelect }) {
+  return (
+    <button
+      type="button"
+      aria-pressed={selected}
+      data-outside-schedule={slot.outsideSchedule ? "true" : undefined}
+      onClick={() => onSelect(slot)}
+      className={cn(
+        "h-10 rounded-lg border text-sm font-medium transition-colors",
+        selected
+          ? "border-primary bg-primary text-primary-foreground"
+          : slot.outsideSchedule
+            ? "border-dashed border-input text-muted-foreground hover:bg-muted"
+            : "border-input text-foreground hover:bg-muted"
+      )}
+    >
+      {slot.label}
+    </button>
+  );
+}
 
 function fieldErrorsFromApiError(error) {
   if (!(error instanceof ApiError) || !error.errors) return {};
@@ -73,6 +128,8 @@ export function AppointmentBooking({ redirectTo = null }) {
   const [date, setDate] = useState("");
   const [selectedSlot, setSelectedSlot] = useState(null);
   const [notes, setNotes] = useState("");
+  const [paymentReceived, setPaymentReceived] = useState("");
+  const [meetingUrl, setMeetingUrl] = useState("");
   const [errors, setErrors] = useState({});
 
   const create = useCreateAppointment();
@@ -256,7 +313,17 @@ export function AppointmentBooking({ redirectTo = null }) {
     setConsultantServiceId(event.target.value);
     setCustomerServicePackageId(null);
     setErrors({});
-    resetFrom({ date: true, slot: true });
+    // P06-B14: Hizmet değişince seçili tarih korunur, yalnız saat sıfırlanır.
+    resetFrom({ slot: true });
+  };
+
+  const handleSlotSelect = (slot) => {
+    setSelectedSlot(slot);
+    setErrors((current) => ({
+      ...current,
+      start_at: undefined,
+      end_at: undefined,
+    }));
   };
 
   const handleDateChange = (event) => {
@@ -293,6 +360,12 @@ export function AppointmentBooking({ redirectTo = null }) {
     } else if (!isPanelBooking && !selectedSlot.end) {
       fieldErrors.start_at = "Seçilen slot bilgisi eksik, lütfen yeniden deneyin";
     }
+    if (isPanelBooking && paymentReceived === "") {
+      fieldErrors.payment_received = "Ödeme durumunu seçin";
+    }
+    if (isPanelBooking && !isValidMeetingUrl(meetingUrl.trim())) {
+      fieldErrors.meeting_url = "Görüşme linki geçerli bir https:// adresi olmalı.";
+    }
     setErrors(fieldErrors);
     return Object.keys(fieldErrors).length === 0;
   };
@@ -322,6 +395,12 @@ export function AppointmentBooking({ redirectTo = null }) {
         notes: notes.trim() ? notes.trim() : null,
         ...(isCustomer && selectedPackage
           ? { customer_service_package_id: Number(selectedPackage.id) }
+          : {}),
+        ...(isPanelBooking
+          ? {
+              payment_received: paymentReceived === "yes",
+              meeting_url: meetingUrl.trim() || null,
+            }
           : {}),
       },
       {
@@ -388,6 +467,39 @@ export function AppointmentBooking({ redirectTo = null }) {
       </div>
     );
   }
+
+  // P06-B08: Müşteri randevusu sözleşme onayı ve ödemeyle birlikte hizmet
+  // sayfasındaki sihirbazdan alınır; eski panel formu müşteriye kapalı.
+  if (isCustomer) {
+    return (
+      <div className="w-full flex-1 px-4 py-6">
+        <div className="mb-4">
+          <h1 className="text-xl font-semibold tracking-tight">Randevu Al</h1>
+        </div>
+        <Card>
+          <CardContent
+            className="flex flex-col items-center gap-3 py-10 text-center"
+            data-testid="musteri-randevu-yonlendirme"
+          >
+            <Info className="size-6 text-muted-foreground" />
+            <p className="max-w-md text-sm text-muted-foreground">
+              Randevu almak için lütfen hizmetler sayfasından bir hizmet seçin.
+              Sözleşme onayı ve ödeme bu adımlarda tamamlanır.
+            </p>
+            <Button render={<Link href="/hizmetler" />}>Hizmetlere Git</Button>
+          </CardContent>
+        </Card>
+      </div>
+    );
+  }
+
+  const outsideSlots = isPanelBooking
+    ? slots.filter((slot) => slot.outsideSchedule)
+    : [];
+  const insideSlots = isPanelBooking
+    ? slots.filter((slot) => !slot.outsideSchedule)
+    : slots;
+  const groupSlots = isPanelBooking && outsideSlots.length > 0;
 
   return (
     <div className="w-full flex-1 px-4 py-6">
@@ -634,6 +746,35 @@ export function AppointmentBooking({ redirectTo = null }) {
                 <p className="rounded-lg border border-dashed px-3 py-4 text-center text-sm text-muted-foreground">
                   Bu tarihte müsait saat yok
                 </p>
+              ) : groupSlots ? (
+                <div className="flex max-h-96 flex-col gap-3 overflow-y-auto">
+                  {[
+                    { key: "inside", title: "Mesai içi", items: insideSlots },
+                    { key: "outside", title: "Mesai dışı", items: outsideSlots },
+                  ]
+                    .filter((group) => group.items.length > 0)
+                    .map((group) => (
+                      <div
+                        className="flex flex-col gap-2"
+                        data-testid={`slot-grubu-${group.key}`}
+                        key={group.key}
+                      >
+                        <p className="text-xs font-medium text-muted-foreground">
+                          {group.title}
+                        </p>
+                        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                          {group.items.map((slot) => (
+                            <SlotButton
+                              key={slot.start}
+                              onSelect={handleSlotSelect}
+                              selected={selectedSlot?.start === slot.start}
+                              slot={slot}
+                            />
+                          ))}
+                        </div>
+                      </div>
+                    ))}
+                </div>
               ) : (
                 <div
                   className={cn(
@@ -642,29 +783,24 @@ export function AppointmentBooking({ redirectTo = null }) {
                   )}
                 >
                   {slots.map((slot) => (
-                    <button
+                    <SlotButton
                       key={slot.start}
-                      type="button"
-                      aria-pressed={selectedSlot?.start === slot.start}
-                      onClick={() => {
-                        setSelectedSlot(slot);
-                        setErrors((current) => ({
-                          ...current,
-                          start_at: undefined,
-                          end_at: undefined,
-                        }));
-                      }}
-                      className={cn(
-                        "h-10 rounded-lg border text-sm font-medium transition-colors",
-                        selectedSlot?.start === slot.start
-                          ? "border-primary bg-primary text-primary-foreground"
-                          : "border-input text-foreground hover:bg-muted"
-                      )}
-                    >
-                      {slot.label}
-                    </button>
+                      onSelect={handleSlotSelect}
+                      selected={selectedSlot?.start === slot.start}
+                      slot={slot}
+                    />
                   ))}
                 </div>
+              )}
+              {isPanelBooking && selectedSlot?.outsideSchedule && (
+                <p
+                  className="flex items-start gap-1.5 rounded-lg bg-amber-500/10 px-3 py-2 text-xs text-amber-700 dark:text-amber-400"
+                  data-testid="mesai-disi-uyari"
+                >
+                  <TriangleAlert className="mt-0.5 size-3.5 shrink-0" />
+                  Seçtiğiniz saat danışmanın çalışma saatleri dışında (mola
+                  veya kapalı zaman olabilir). Yine de randevu oluşturabilirsiniz.
+                </p>
               )}
               {(errors.start_at || errors.end_at) && (
                 <p className="text-xs text-destructive">
@@ -672,6 +808,84 @@ export function AppointmentBooking({ redirectTo = null }) {
                 </p>
               )}
             </div>
+
+            {isPanelBooking && (
+              <fieldset
+                aria-describedby="payment_received-help"
+                className="flex flex-col gap-2"
+                data-testid="odeme-durumu"
+              >
+                <legend className="mb-1.5 text-sm font-medium">Ödeme durumu</legend>
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                  {PAYMENT_RECEIVED_OPTIONS.map((option) => (
+                    <label
+                      className={cn(
+                        "flex cursor-pointer items-start gap-2.5 rounded-lg border px-3 py-2.5 text-sm transition-colors",
+                        paymentReceived === option.value
+                          ? "border-primary bg-primary/5"
+                          : "border-input hover:bg-muted/50"
+                      )}
+                      key={option.value}
+                    >
+                      <input
+                        checked={paymentReceived === option.value}
+                        className="mt-0.5 accent-primary"
+                        name="payment_received"
+                        onChange={() => {
+                          setPaymentReceived(option.value);
+                          setErrors((current) => ({
+                            ...current,
+                            payment_received: undefined,
+                          }));
+                        }}
+                        type="radio"
+                        value={option.value}
+                      />
+                      <span className="flex flex-col gap-0.5">
+                        <span className="font-medium">{option.label}</span>
+                        <span className="text-xs text-muted-foreground">
+                          {option.description}
+                        </span>
+                      </span>
+                    </label>
+                  ))}
+                </div>
+                <p className="text-xs text-muted-foreground" id="payment_received-help">
+                  Panelden oluşturulan randevu onaylı olarak kaydedilir; sözleşme
+                  onayı gerekmez.
+                </p>
+                {errors.payment_received && (
+                  <p className="text-xs text-destructive" role="alert">
+                    {errors.payment_received}
+                  </p>
+                )}
+              </fieldset>
+            )}
+
+            {isPanelBooking && (
+              <div className="flex flex-col gap-1.5">
+                <Label htmlFor="meeting_url">Görüşme linki (opsiyonel)</Label>
+                <Input
+                  id="meeting_url"
+                  type="url"
+                  inputMode="url"
+                  placeholder="https://meet.google.com/..."
+                  aria-describedby="meeting_url-help"
+                  aria-invalid={Boolean(errors.meeting_url)}
+                  value={meetingUrl}
+                  onChange={(event) => setMeetingUrl(event.target.value)}
+                />
+                <p className="text-xs text-muted-foreground" id="meeting_url-help">
+                  Danışana onay ve hatırlatma bildirimlerinde gönderilir. Boş
+                  bırakılırsa genel görüşme linki kullanılır.
+                </p>
+                {errors.meeting_url && (
+                  <p className="text-xs text-destructive" role="alert">
+                    {errors.meeting_url}
+                  </p>
+                )}
+              </div>
+            )}
 
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="notes">Not (opsiyonel)</Label>

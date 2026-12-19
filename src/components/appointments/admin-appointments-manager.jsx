@@ -35,6 +35,7 @@ import { useUrlFilters } from "@/lib/use-url-filters";
 import {
   APPOINTMENT_STATUS_LABELS,
   APPOINTMENT_STATUSES,
+  appointmentStatusLabel,
   formatDateLabel,
   formatTimeLabel,
   getErrorMessage,
@@ -66,6 +67,13 @@ const STATUS_CHIP_CLASSES = {
   [APPOINTMENT_STATUSES.CONFIRMED]: "border-l-emerald-500",
   [APPOINTMENT_STATUSES.COMPLETED]: "border-l-muted-foreground/40",
   [APPOINTMENT_STATUSES.CANCELLED]: "border-l-destructive/60",
+};
+
+const STATUS_DOT_CLASSES = {
+  [APPOINTMENT_STATUSES.PENDING]: "bg-amber-500",
+  [APPOINTMENT_STATUSES.CONFIRMED]: "bg-emerald-500",
+  [APPOINTMENT_STATUSES.COMPLETED]: "bg-muted-foreground/50",
+  [APPOINTMENT_STATUSES.CANCELLED]: "bg-destructive",
 };
 
 const selectClassName =
@@ -202,18 +210,30 @@ function MonthCalendar({ monthAnchor, onMonthChange, appointments }) {
                   {date.getDate()}
                 </span>
                 <div className="mt-1 flex flex-col gap-0.5">
-                  {dayAppointments.slice(0, 2).map((appointment) => (
-                    <span
-                      className={cn(
-                        "truncate rounded border-l-2 bg-muted/50 px-1.5 py-0.5 text-[10px] leading-tight text-muted-foreground",
-                        STATUS_CHIP_CLASSES[appointment.status]
-                      )}
-                      key={appointment.id}
-                    >
-                      {formatTimeLabel(appointment.startAt)}{" "}
-                      {appointment.customerName}
-                    </span>
-                  ))}
+                  {dayAppointments.slice(0, 2).map((appointment) => {
+                    const isCancelled =
+                      appointment.status === APPOINTMENT_STATUSES.CANCELLED;
+                    return (
+                      <span
+                        className={cn(
+                          "truncate rounded border-l-2 bg-muted/50 px-1.5 py-0.5 text-[10px] leading-tight text-muted-foreground",
+                          STATUS_CHIP_CLASSES[appointment.status]
+                        )}
+                        key={appointment.id}
+                        title={`${formatTimeLabel(appointment.startAt)} · ${appointment.customerName} · Danışman: ${appointment.consultantName} · ${appointmentStatusLabel(appointment)}`}
+                      >
+                        {isCancelled && (
+                          <span className="mr-0.5 font-semibold text-destructive">
+                            İptal
+                          </span>
+                        )}
+                        <span className={cn(isCancelled && "line-through")}>
+                          {formatTimeLabel(appointment.startAt)}{" "}
+                          {appointment.customerName}
+                        </span>
+                      </span>
+                    );
+                  })}
                   {dayAppointments.length > 2 && (
                     <span className="px-1.5 text-[10px] font-medium text-muted-foreground">
                       +{dayAppointments.length - 2} daha
@@ -225,6 +245,21 @@ function MonthCalendar({ monthAnchor, onMonthChange, appointments }) {
           })}
         </div>
       </div>
+      <ul
+        aria-label="Takvim renk açıklaması"
+        className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-muted-foreground"
+        data-testid="yonetici-takvim-lejant"
+      >
+        {Object.entries(APPOINTMENT_STATUS_LABELS).map(([status, label]) => (
+          <li className="flex items-center gap-1.5" key={status}>
+            <span
+              aria-hidden="true"
+              className={cn("size-2.5 rounded-full", STATUS_DOT_CLASSES[status])}
+            />
+            {label}
+          </li>
+        ))}
+      </ul>
 
       <div className="rounded-xl border">
         <div className="flex items-center justify-between border-b bg-muted/40 px-4 py-3">
@@ -258,7 +293,10 @@ function MonthCalendar({ monthAnchor, onMonthChange, appointments }) {
                   </p>
                 </div>
                 <div className="flex items-center gap-2">
-                  <AppointmentStatusBadge status={appointment.status} />
+                  <AppointmentStatusBadge
+                    label={appointmentStatusLabel(appointment)}
+                    status={appointment.status}
+                  />
                   <Button
                     aria-label="Randevuyu düzenle"
                     render={<Link href={`/appointments/${appointment.id}/edit`} />}
@@ -406,7 +444,7 @@ export function AdminAppointmentsManager() {
           <Input
             className="w-56 pl-8"
             onChange={(event) => updateFilter("search", event.target.value)}
-            placeholder="Müşteri, danışman ara"
+            placeholder="Müşteri, danışman, telefon veya not ara"
             type="text"
             value={filters.search}
           />
@@ -417,7 +455,7 @@ export function AdminAppointmentsManager() {
           onChange={(event) => updateFilter("consultant_id", event.target.value)}
           value={filters.consultant_id}
         >
-          <option value="">Tüm danışanlar</option>
+          <option value="">Tüm danışmanlar</option>
           {(consultantsQuery.data ?? []).map((consultant) => (
             <option key={consultant.id} value={consultant.id}>
               {consultant.name}
@@ -446,7 +484,12 @@ export function AdminAppointmentsManager() {
           <option value="">Tüm hizmetler</option>
           {(servicesQuery.data ?? []).map((service) => (
             <option key={service.id} value={service.id}>
-              {service.serviceName ?? service.name ?? `#${service.id}`}
+              {[
+                service.serviceName ?? service.name ?? `#${service.id}`,
+                service.consultantName,
+              ]
+                .filter(Boolean)
+                .join(" · ")}
             </option>
           ))}
         </select>
@@ -567,7 +610,10 @@ export function AdminAppointmentsManager() {
                         </span>
                       </TableCell>
                       <TableCell>
-                        <AppointmentStatusBadge status={appointment.status} />
+                        <AppointmentStatusBadge
+                    label={appointmentStatusLabel(appointment)}
+                    status={appointment.status}
+                  />
                       </TableCell>
                       <TableCell className="pr-4 text-right">
                         <Button
@@ -602,7 +648,10 @@ export function AdminAppointmentsManager() {
                           : ""}
                       </p>
                     </div>
-                    <AppointmentStatusBadge status={appointment.status} />
+                    <AppointmentStatusBadge
+                    label={appointmentStatusLabel(appointment)}
+                    status={appointment.status}
+                  />
                   </div>
                   <p className="mt-2 text-xs text-muted-foreground">
                     {formatDateLabel(appointment.startAt)} ·{" "}

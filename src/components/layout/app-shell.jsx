@@ -10,6 +10,7 @@ import {ROLE_LABELS, roleHomePath, ROLES} from "@/lib/auth";
 import { getBottomNav, getNav } from "@/lib/nav";
 import {marketingNavLinks, portalNavLinks} from "@/lib/marketing-nav";
 import { useAuth, useLogout } from "@/lib/auth-hooks";
+import { needsApproval, useAppointmentsQuery } from "@/lib/appointments";
 import { useSettingsQuery } from "@/lib/settings";
 import { FALLBACK_SITE_NAME, SEO_SETTING_KEYS } from "@/lib/seo";
 import { SiteFooter } from "@/components/marketing/site-footer";
@@ -30,6 +31,15 @@ export function AppShell({ children }) {
   const navItems = getNav(role);
   const bottomItems = getBottomNav(role);
   const navVariant = isPortal ? "portal" : "default";
+
+  // P05-B08: Danışman menüsünde onay bekleyen randevu rozeti. Pano ile aynı
+  // sorgu anahtarı kullanılır (ek istek yok).
+  const isConsultant = role === ROLES.CONSULTANT;
+  const appointmentsQuery = useAppointmentsQuery({}, { enabled: isConsultant });
+  const pendingAppointments = isConsultant
+    ? (appointmentsQuery.data ?? []).filter(needsApproval).length
+    : 0;
+  const navBadges = { pendingAppointments };
 
   const settingsQuery = useSettingsQuery();
   const siteName =
@@ -193,7 +203,7 @@ export function AppShell({ children }) {
           </div>
         )}
         <div className="flex-1 overflow-y-auto p-3">
-          <NavList items={navItems} variant={navVariant} />
+          <NavList badges={navBadges} items={navItems} variant={navVariant} />
         </div>
       </aside>
 
@@ -347,6 +357,7 @@ export function AppShell({ children }) {
               </div>
               <div className="flex-1 overflow-y-auto p-3">
                 <NavList
+                  badges={navBadges}
                   items={navItems}
                   onNavigate={() => setDrawerOpen(false)}
                   variant={navVariant}
@@ -363,7 +374,12 @@ export function AppShell({ children }) {
         </main>
       </div>
 
-      <BottomNav allItems={navItems} items={bottomItems} variant={navVariant} />
+      <BottomNav
+        allItems={navItems}
+        badges={navBadges}
+        items={bottomItems}
+        variant={navVariant}
+      />
     </div>
   );
 }

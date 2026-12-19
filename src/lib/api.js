@@ -83,6 +83,10 @@ export const api = {
   updateProfile(token, payload) {
     return request("/v1/profile", { method: "PATCH", body: payload, token });
   },
+  // P05-B07: oturum içi şifre değiştirme (tüm roller)
+  updatePassword(token, payload) {
+    return request("/v1/profile/password", { method: "PUT", body: payload, token });
+  },
   login(credentials) {
     return request("/login", { method: "POST", body: credentials });
   },

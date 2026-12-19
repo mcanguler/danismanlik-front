@@ -25,11 +25,24 @@ export function roleHomePath(role) {
   return "/";
 }
 
+/** Yalnız site içi göreli yolları kabul eder (açık yönlendirme engeli). */
+export function sanitizeRedirect(value) {
+  if (
+    typeof value === "string" &&
+    value.startsWith("/") &&
+    !value.startsWith("//") &&
+    !value.startsWith("/\\")
+  ) {
+    return value;
+  }
+  return null;
+}
+
 export function readRedirectParam() {
   if (typeof window === "undefined") return null;
-  const value = new URLSearchParams(window.location.search).get("redirect");
-  if (value && value.startsWith("/") && !value.startsWith("//")) return value;
-  return null;
+  return sanitizeRedirect(
+    new URLSearchParams(window.location.search).get("redirect")
+  );
 }
 
 // Kullanıcı kendisi çıkış yaptığında RequireAuth'un girişe ?redirect= ile

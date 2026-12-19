@@ -1,8 +1,9 @@
 import { CalendarPage } from "@/components/calendar/calendar-page";
+import { buildMetadata } from "@/lib/seo";
 
-export const metadata = {
-  title: "Takvim | Sümeyra Aydın Akademi & Danışmanlık",
-};
+export async function generateMetadata() {
+  return buildMetadata({ title: "Takvim" });
+}
 
 export default function CalendarRoute() {
   return <CalendarPage />;

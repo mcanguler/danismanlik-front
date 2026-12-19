@@ -1,10 +1,10 @@
 import { notFound } from "next/navigation";
+import { getSeoSettings } from "@/lib/seo";
 import { PublicPageView } from "@/components/marketing/public-page-view";
 import { api } from "@/lib/api";
 import { markdownToHtml } from "@/lib/markdown";
 import { fetchPublicPage } from "@/lib/pages";
 
-const SITE_TITLE = "Sümeyra Aydın Akademi & Danışmanlık";
 const CMS_SLUG = "mesafeli-satis-sozlesmesi";
 
 // Footer'daki "Mesafeli Satış Sözleşmesi" bağlantısı. Metin, checkout'ta
@@ -43,6 +43,7 @@ async function loadContractPage() {
 }
 
 export async function generateMetadata() {
+  const SITE_TITLE = (await getSeoSettings()).siteTitle;
   const page = await loadContractPage();
   if (!page) return { title: `Sayfa Bulunamadı | ${SITE_TITLE}` };
   return {

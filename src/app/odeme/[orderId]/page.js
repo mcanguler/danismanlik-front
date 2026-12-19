@@ -1,8 +1,9 @@
 import { PaymentCheckoutPage } from "@/components/payments/payment-checkout";
+import { buildMetadata } from "@/lib/seo";
 
-export const metadata = {
-  title: "Ödeme | Sümeyra Aydın Akademi & Danışmanlık",
-};
+export async function generateMetadata() {
+  return buildMetadata({ title: "Ödeme" });
+}
 
 export default async function OrderPaymentPage({ params }) {
   const { orderId } = await params;

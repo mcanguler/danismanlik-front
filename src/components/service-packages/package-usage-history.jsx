@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import {
   CircleCheck,
   CircleAlert,
@@ -36,6 +37,38 @@ function UsageStatusBadge({ status }) {
         <RefreshCcw className="size-3" />
       )}
       {USAGE_STATUS_LABELS[status] ?? status}
+    </span>
+  );
+}
+
+// Hizmet adı: önce kullanım kaydındaki hizmet, yoksa paket kalemlerindeki
+// aynı hizmet; ikisi de yoksa numara.
+function usageServiceName(usage, purchase) {
+  if (usage.service?.name) return usage.service.name;
+  const item = (purchase?.items ?? []).find(
+    (entry) =>
+      entry.service?.name &&
+      String(entry.service_id ?? entry.service?.id) === String(usage.service_id)
+  );
+  return item?.service?.name ?? `Hizmet #${usage.service_id ?? "?"}`;
+}
+
+function AppointmentCell({ usage }) {
+  if (!usage.appointment_id && !usage.appointment) return "—";
+  const startAt = usage.appointment?.start_at ?? null;
+  return (
+    <span className="flex flex-col gap-0.5">
+      <span className="text-foreground">
+        {startAt
+          ? formatDateTimeTr(startAt)
+          : `Randevu #${usage.appointment_id ?? usage.appointment?.id}`}
+      </span>
+      <Link
+        className="text-xs font-medium text-primary underline-offset-2 hover:underline"
+        href="/appointments"
+      >
+        Randevuyu Gör
+      </Link>
     </span>
   );
 }
@@ -82,9 +115,9 @@ export function PackageUsageHistory({ purchase, isLoading }) {
               <TableHeader>
                 <TableRow>
                   <TableHead className="pl-4">Hizmet</TableHead>
-                  <TableHead>Randevu</TableHead>
+                  <TableHead>Randevu Tarihi</TableHead>
                   <TableHead>Kullanım Miktarı</TableHead>
-                  <TableHead>Kullanım Tarihi</TableHead>
+                  <TableHead>İşlem Tarihi</TableHead>
                   <TableHead className="pr-4">Durum</TableHead>
                 </TableRow>
               </TableHeader>
@@ -92,12 +125,10 @@ export function PackageUsageHistory({ purchase, isLoading }) {
                 {usages.map((usage) => (
                   <TableRow key={usage.id}>
                     <TableCell className="pl-4 font-medium">
-                      {usage.service?.name ?? `Hizmet #${usage.service_id ?? "?"}`}
+                      {usageServiceName(usage, purchase)}
                     </TableCell>
                     <TableCell className="text-muted-foreground">
-                      {usage.appointment_id
-                        ? `Randevu #${usage.appointment_id}`
-                        : "—"}
+                      <AppointmentCell usage={usage} />
                     </TableCell>
                     <TableCell>{usage.quantity}</TableCell>
                     <TableCell className="text-muted-foreground">
@@ -117,15 +148,15 @@ export function PackageUsageHistory({ purchase, isLoading }) {
               <div className="rounded-xl border bg-card p-4" key={usage.id}>
                 <div className="flex items-start justify-between gap-3">
                   <p className="min-w-0 font-medium">
-                    {usage.service?.name ?? `Hizmet #${usage.service_id ?? "?"}`}
+                    {usageServiceName(usage, purchase)}
                   </p>
                   <UsageStatusBadge status={usage.status} />
                 </div>
                 <dl className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1 text-xs text-muted-foreground">
                   <div className="flex flex-col">
-                    <dt>Randevu</dt>
+                    <dt>Randevu Tarihi</dt>
                     <dd className="text-foreground">
-                      {usage.appointment_id ? `#${usage.appointment_id}` : "—"}
+                      <AppointmentCell usage={usage} />
                     </dd>
                   </div>
                   <div className="flex flex-col">
@@ -133,7 +164,7 @@ export function PackageUsageHistory({ purchase, isLoading }) {
                     <dd className="text-foreground">{usage.quantity}</dd>
                   </div>
                   <div className="flex flex-col">
-                    <dt>Kullanım Tarihi</dt>
+                    <dt>İşlem Tarihi</dt>
                     <dd className="text-foreground">
                       {formatDateTimeTr(usage.usedAt) ?? "—"}
                     </dd>

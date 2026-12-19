@@ -35,7 +35,7 @@ import {
 import { toast } from "@/components/ui/toast";
 import { SiteModal } from "@/components/ui/site-modal";
 import { api, ApiError } from "@/lib/api";
-import { loginPath, ROLES } from "@/lib/auth";
+import { loginPath, ROLE_LABELS, ROLES } from "@/lib/auth";
 import { useAuth, useLogin, useRegister } from "@/lib/auth-hooks";
 import { PhoneInput, normalizePhoneToE164 } from "@/components/phone-input";
 import {
@@ -265,7 +265,32 @@ function MonthCalendar({ selectedDate, onSelectDate, workingDays = null }) {
           )
         )}
       </div>
-      <div className="mt-6 p-3 rounded-xl bg-blush-surface/60 flex items-center justify-between text-body-sm font-body-sm">
+      {/* P06-B05: takvim renk açıklaması */}
+      <ul
+        aria-label="Takvim açıklaması"
+        className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-1.5 font-body-sm text-body-sm text-on-surface-variant"
+        data-testid="tarih-lejant"
+      >
+        <li className="flex items-center gap-1.5">
+          <span
+            aria-hidden="true"
+            className="size-3 rounded-sm border border-outline-variant bg-canvas-pure"
+          />
+          Müsait
+        </li>
+        <li className="flex items-center gap-1.5">
+          <span aria-hidden="true" className="size-3 rounded-sm bg-primary-container" />
+          Seçili gün
+        </li>
+        <li className="flex items-center gap-1.5">
+          <span
+            aria-hidden="true"
+            className="size-3 rounded-sm bg-surface-container-low"
+          />
+          Kapalı (geçmiş veya çalışma günü değil)
+        </li>
+      </ul>
+      <div className="mt-4 p-3 rounded-xl bg-blush-surface/60 flex items-center justify-between text-body-sm font-body-sm">
         <span className="text-on-surface-variant">Seçilen Tarih:</span>
         <span className="font-semibold text-primary">
           {selectedDate ? formatDateTrLong(selectedDate) : "—"}
@@ -552,7 +577,13 @@ export function ServiceBookingWizard({
     );
   };
 
-  const startAppointmentPayment = async (appointmentId) => {
+  const startAppointmentPayment = async (appointmentId, existingOrderId = null) => {
+    // P06-B08: Backend randevuyla birlikte siparişi atomik açtıysa
+    // (`order_id`) ikinci sipariş isteği atılmadan ödeme sayfasına gidilir.
+    if (existingOrderId) {
+      router.push(`/odeme/${existingOrderId}`);
+      return;
+    }
     let order;
     try {
       order = await createOrder.mutateAsync({
@@ -598,7 +629,7 @@ export function ServiceBookingWizard({
     }
 
     if (createdAppointment && !selectedPackage) {
-      startAppointmentPayment(createdAppointment.id);
+      startAppointmentPayment(createdAppointment.id, createdAppointment.orderId);
       return;
     }
 
@@ -635,7 +666,7 @@ export function ServiceBookingWizard({
             type: "info",
           });
           setCreatedAppointment(appointment ?? null);
-          startAppointmentPayment(appointment.id);
+          startAppointmentPayment(appointment.id, appointment.orderId);
         },
         onError: (error) => {
           if (error instanceof ApiError && error.status === 401) {
@@ -735,7 +766,8 @@ export function ServiceBookingWizard({
         <div className="p-4 rounded-xl bg-surface-container-low flex items-start gap-3">
           <Info className="size-5 text-accent-gold flex-shrink-0 mt-0.5" />
           <p className="font-body-sm text-body-sm text-on-secondary-fixed-variant">
-            Bu sayfa danışan randevuları içindir. {user?.role} hesabıyla giriş
+            Bu sayfa danışan randevuları içindir.{" "}
+            {ROLE_LABELS[user?.role] ?? user?.role} hesabıyla giriş
             yaptınız; randevu oluşturmak için{" "}
             <Link
               className="font-semibold text-primary underline underline-offset-4"
@@ -928,7 +960,7 @@ export function ServiceBookingWizard({
                     )}
                     <div className="mt-6 p-3 rounded-xl bg-blush-surface/60 flex items-center justify-between text-body-sm font-body-sm">
                       <span className="text-on-surface-variant">
-                        Seçilen Saat Dilimi:
+                        Seçilen Saat:
                       </span>
                       <span className="font-semibold text-primary">
                         {slot?.label ?? "—"}
@@ -1011,8 +1043,9 @@ export function ServiceBookingWizard({
                   <div className="flex items-center gap-2 font-body-sm text-body-sm text-secondary">
                     <ShieldCheck className="size-4 text-accent-gold shrink-0" />
                     <span>
-                      Seçilen seans saati 15 dakika boyunca sizin adınıza
-                      rezerve edilir.
+                      Ödeme adımına geçtiğinizde seçtiğiniz saat 15 dakika
+                      boyunca sizin adınıza ayrılır. Bu süre içinde ödeme
+                      tamamlanmazsa talep iptal edilir ve saat yeniden açılır.
                     </span>
                   </div>
                   <button
@@ -1442,10 +1475,22 @@ export function ServiceBookingWizard({
                             ? ` (${selectedOffering.offering.duration} dk)`
                             : ""}
                         </span>
-                        <span className="text-on-surface font-medium">
-                          {formatPrice(selectedOffering?.offering.price) ??
-                            "—"}
-                        </span>
+                        {selectedPackage ? (
+                          <span className="flex items-center gap-2">
+                            <span className="text-on-surface-variant line-through">
+                              {formatPrice(selectedOffering?.offering.price) ??
+                                "—"}
+                            </span>
+                            <span className="text-emerald-700 font-medium">
+                              Paketten
+                            </span>
+                          </span>
+                        ) : (
+                          <span className="text-on-surface font-medium">
+                            {formatPrice(selectedOffering?.offering.price) ??
+                              "—"}
+                          </span>
+                        )}
                       </div>
                       <div className="flex justify-between text-on-surface-variant">
                         <span>Hizmet &amp; Güvenli Altyapı</span>
@@ -1481,21 +1526,36 @@ export function ServiceBookingWizard({
                         <span className="font-title-md text-title-md font-semibold">
                           Toplam Tutar:
                         </span>
-                        <span className="font-headline-sm text-headline-sm font-bold text-primary-container">
-                          {formatPrice(selectedOffering?.offering.price) ??
-                            "—"}
+                        <span
+                          className="font-headline-sm text-headline-sm font-bold text-primary-container"
+                          data-testid="booking-total-amount"
+                        >
+                          {selectedPackage
+                            ? "0 TL"
+                            : (formatPrice(selectedOffering?.offering.price) ??
+                              "—")}
                         </span>
                       </div>
+                      {selectedPackage && (
+                        <p
+                          className="text-right text-emerald-700 font-medium"
+                          data-testid="booking-total-package-note"
+                        >
+                          Paketinizden karşılanır; ödeme alınmaz.
+                        </p>
+                      )}
                     </div>
-                    <div className="p-3 rounded-xl bg-surface-container flex items-center justify-between font-label-sm text-label-sm text-secondary">
-                      <span className="flex items-center gap-1.5">
-                        <Lock className="size-4 text-accent-gold" />
-                        256-Bit SSL Korumalı Ödeme
-                      </span>
-                      <span className="font-bold tracking-wider text-primary">
-                        GÜVENLİ
-                      </span>
-                    </div>
+                    {!selectedPackage && (
+                      <div className="p-3 rounded-xl bg-surface-container flex items-center justify-between font-label-sm text-label-sm text-secondary">
+                        <span className="flex items-center gap-1.5">
+                          <Lock className="size-4 text-accent-gold" />
+                          256-Bit SSL Korumalı Ödeme
+                        </span>
+                        <span className="font-bold tracking-wider text-primary">
+                          GÜVENLİ
+                        </span>
+                      </div>
+                    )}
                     {isGuest && (
                       <div className="p-3 rounded-xl bg-blush-surface text-on-secondary-fixed-variant font-body-sm text-body-sm flex items-start gap-2">
                         <Info className="size-4 text-primary-container flex-shrink-0 mt-0.5" />
@@ -1542,7 +1602,10 @@ export function ServiceBookingWizard({
                           className="self-start rounded-full bg-primary-container px-5 py-2 font-label-md text-label-md font-semibold text-on-primary hover:bg-burgundy-light transition-all"
                           disabled={createOrder.isPending}
                           onClick={() =>
-                            startAppointmentPayment(createdAppointment.id)
+                            startAppointmentPayment(
+                              createdAppointment.id,
+                              createdAppointment.orderId
+                            )
                           }
                           type="button"
                         >

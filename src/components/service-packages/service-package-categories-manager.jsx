@@ -125,7 +125,7 @@ export function ServicePackageCategoriesManager() {
               <Table>
                 <TableHeader>
                   <TableRow>
-                    <TableHead className="pl-4">Name</TableHead>
+                    <TableHead className="pl-4">Ad</TableHead>
                     <TableHead>Slug</TableHead>
                     <TableHead>Durum</TableHead>
                     <TableHead>Sıra</TableHead>

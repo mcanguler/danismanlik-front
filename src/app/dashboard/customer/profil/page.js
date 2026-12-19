@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect } from "react";
+import { useMemo } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { format } from "date-fns";
@@ -27,6 +27,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { RequireRole } from "@/components/require-role";
 import { MyAddressesSection } from "@/components/customers/my-addresses-section";
+import { ChangePasswordCard } from "@/components/auth/change-password-card";
 import { PhoneInput, normalizePhoneToE164 } from "@/components/phone-input";
 import { toast } from "@/components/ui/toast";
 import { ApiError } from "@/lib/api";
@@ -95,15 +96,32 @@ function CustomerProfile() {
     });
   };
 
+  // P05-B02: `form.reset()` efekti alan kayıtlarını silip yazılan değerin
+  // kaybolmasına yol açıyordu; sunucu verisi `values` ile bağlanır.
+  const hasUser = Boolean(user);
+  const userFirstName = user?.first_name;
+  const userLastName = user?.last_name;
+  const userPhone = user?.phone;
+  const userEmail = user?.email;
+  const userValues = useMemo(
+    () =>
+      hasUser
+        ? toFormValues({
+            first_name: userFirstName,
+            last_name: userLastName,
+            phone: userPhone,
+            email: userEmail,
+          })
+        : undefined,
+    [hasUser, userFirstName, userLastName, userPhone, userEmail]
+  );
+
   const form = useForm({
     resolver: zodResolver(profileSchema),
     defaultValues: toFormValues(user),
+    values: userValues,
+    resetOptions: { keepDirtyValues: true },
   });
-
-  useEffect(() => {
-    if (!user) return;
-    form.reset(toFormValues(user));
-  }, [user?.id, user?.updated_at, form, user]);
 
   const createdAt = user?.created_at
     ? format(new Date(user.created_at), "MMMM yyyy", { locale: tr })
@@ -132,7 +150,11 @@ function CustomerProfile() {
   const fetchedAt = appointmentsQuery.dataUpdatedAt;
   const upcomingAppointments = appointments
     .filter((appointment) => {
-      if (appointment.status === "CANCELLED" || !appointment.startAt) {
+      if (
+        appointment.status === "CANCELLED" ||
+        appointment.status === "COMPLETED" ||
+        !appointment.startAt
+      ) {
         return false;
       }
       return new Date(appointment.startAt).getTime() > fetchedAt;
@@ -451,6 +473,12 @@ function CustomerProfile() {
               </div>
             </form>
           </div>
+
+          <ChangePasswordCard
+            className="rounded-2xl bg-surface-container-lowest p-6 shadow-sm sm:p-8"
+            fieldClassName={fieldClass}
+            titleClassName="font-title-lg text-title-lg text-primary"
+          />
 
           <MyAddressesSection />
         </div>

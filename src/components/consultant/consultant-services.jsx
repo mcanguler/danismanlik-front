@@ -2,19 +2,11 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import {
-  CircleAlert,
-  LoaderCircle,
-  Pencil,
-  Plus,
-  Trash2,
-} from "lucide-react";
+import { CircleAlert, Info, LoaderCircle, Pencil } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { StatusBadge } from "@/components/ui/status-badge";
@@ -26,44 +18,23 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
 import { ApiError } from "@/lib/api";
 import { toast } from "@/components/ui/toast";
 import { useMyConsultant } from "@/lib/consultant-scope";
-import { useServicesQuery } from "@/lib/services";
 import {
   useConsultantServicesQuery,
-  useCreateConsultantService,
-  useDeleteConsultantService,
   useUpdateConsultantService,
 } from "@/lib/consultant-services";
 import { AdminFormPage } from "@/components/admin/admin-form-page";
-import {
-  BREAK_DURATION_MAX_MINUTES,
-  DURATION_MAX_MINUTES,
-  consultantServiceNumberFields,
-} from "@/components/consultant-services/consultant-service-fields";
 
 const LIST_PATH = "/dashboard/consultant/hizmetlerim";
 
-const selectClassName =
-  "h-8 w-full rounded-lg border border-input bg-transparent px-2.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-input/30";
+// P05-B03: Fiyat, süre, mola ve hizmet ekleme/kaldırma yalnız yöneticide.
+// Danışman yalnız kendi hizmet atamasını aktif/pasif yapabilir.
+const ADMIN_ONLY_NOTICE =
+  "Fiyat ve süre yönetici tarafından belirlenir. Değişiklik için yöneticinizle iletişime geçin.";
 
 const consultantServiceSchema = z.object({
-  service_id: z.coerce
-    .number({ message: "Hizmet seçin" })
-    .int({ message: "Hizmet seçin" })
-    .min(1, "Hizmet seçin"),
-  ...consultantServiceNumberFields,
   is_active: z.boolean(),
 });
 
@@ -77,6 +48,18 @@ function formatPrice(price) {
     style: "currency",
     currency: "TRY",
   }).format(Number(price ?? 0));
+}
+
+function AdminOnlyNotice({ className = "" }) {
+  return (
+    <div
+      className={`flex items-start gap-2 rounded-xl border bg-muted/40 px-4 py-3 text-sm text-muted-foreground ${className}`}
+      data-testid="hizmet-yonetici-notu"
+    >
+      <Info aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+      <p>{ADMIN_ONLY_NOTICE}</p>
+    </div>
+  );
 }
 
 function NoConsultantNotice() {
@@ -98,8 +81,6 @@ function NoConsultantNotice() {
 export function ConsultantServicesManager() {
   const { consultantId, hasConsultant } = useMyConsultant();
   const router = useRouter();
-  const [deleting, setDeleting] = useState(null);
-  const deleteMutation = useDeleteConsultantService();
 
   const query = useConsultantServicesQuery(
     { consultant_id: consultantId ?? "" },
@@ -110,24 +91,6 @@ export function ConsultantServicesManager() {
   );
 
   if (!hasConsultant) return <NoConsultantNotice />;
-
-  const handleDelete = () => {
-    if (!deleting) return;
-    deleteMutation.mutate(deleting.id, {
-      onSuccess: () => {
-        toast.add({ title: "Hizmet kaldırıldı", type: "success" });
-        setDeleting(null);
-      },
-      onError: (error) => {
-        toast.add({
-          title: "Silme başarısız",
-          description: getErrorMessage(error),
-          type: "error",
-        });
-        setDeleting(null);
-      },
-    });
-  };
 
   return (
     <div className="w-full flex-1 px-4 py-6">
@@ -140,15 +103,9 @@ export function ConsultantServicesManager() {
             {services.length} hizmet · yalnızca kendi hizmetleriniz
           </p>
         </div>
-        <Button
-          size="lg"
-          className="h-10"
-          onClick={() => router.push(`${LIST_PATH}/yeni`)}
-        >
-          <Plus className="size-4" />
-          Hizmet Ekle
-        </Button>
       </div>
+
+      <AdminOnlyNotice className="mt-4" />
 
       <div className="mt-4">
         {query.isPending && (
@@ -173,15 +130,9 @@ export function ConsultantServicesManager() {
           <div className="flex flex-col items-center gap-3 rounded-xl border px-4 py-14 text-center">
             <p className="text-sm font-medium">Henüz hizmetiniz yok</p>
             <p className="text-sm text-muted-foreground">
-              Danışanların randevu alabilmesi için ilk hizmetinizi ekleyin
+              Size atanmış bir hizmet bulunmuyor. Hizmet ataması için
+              yöneticinizle iletişime geçin.
             </p>
-            <Button
-              variant="outline"
-              onClick={() => router.push(`${LIST_PATH}/yeni`)}
-            >
-              <Plus className="size-4" />
-              Hizmet Ekle
-            </Button>
           </div>
         )}
 
@@ -225,18 +176,9 @@ export function ConsultantServicesManager() {
                             onClick={() =>
                               router.push(`${LIST_PATH}/${item.id}`)
                             }
-                            aria-label={`${item.serviceName} hizmetini düzenle`}
+                            aria-label={`${item.serviceName} hizmetinin durumunu düzenle`}
                           >
                             <Pencil className="size-4" />
-                          </Button>
-                          <Button
-                            variant="ghost"
-                            size="icon-sm"
-                            className="text-destructive hover:text-destructive"
-                            onClick={() => setDeleting(item)}
-                            aria-label={`${item.serviceName} hizmetini sil`}
-                          >
-                            <Trash2 className="size-4" />
                           </Button>
                         </div>
                       </TableCell>
@@ -272,16 +214,7 @@ export function ConsultantServicesManager() {
                       onClick={() => router.push(`${LIST_PATH}/${item.id}`)}
                     >
                       <Pencil className="size-3.5" />
-                      Düzenle
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      className="h-9 flex-1 text-destructive hover:text-destructive"
-                      onClick={() => setDeleting(item)}
-                    >
-                      <Trash2 className="size-3.5" />
-                      Kaldır
+                      Durumu Düzenle
                     </Button>
                   </div>
                 </div>
@@ -290,75 +223,40 @@ export function ConsultantServicesManager() {
           </>
         )}
       </div>
-
-      <AlertDialog
-        open={Boolean(deleting)}
-        onOpenChange={(open) => {
-          if (!open) setDeleting(null);
-        }}
-      >
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Hizmeti kaldır</AlertDialogTitle>
-            <AlertDialogDescription>
-              &quot;{deleting?.serviceName ?? ""}
-              &quot; hizmeti profilinizden kaldırılacak. Bu işlem geri
-              alınamaz.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel className="h-10">Vazgeç</AlertDialogCancel>
-            <AlertDialogAction
-              variant="destructive"
-              className="h-10"
-              onClick={handleDelete}
-              disabled={deleteMutation.isPending}
-            >
-              {deleteMutation.isPending && (
-                <LoaderCircle className="size-4 animate-spin" />
-              )}
-              {deleteMutation.isPending ? "Kaldırılıyor..." : "Kaldır"}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
     </div>
   );
 }
 
-function toFormValues(consultantService) {
-  return {
-    service_id: consultantService?.service_id ?? "",
-    price: consultantService?.price ?? "",
-    duration: consultantService?.duration ?? "",
-    break_duration: consultantService?.break_duration ?? 0,
-    is_active: consultantService ? Boolean(consultantService.is_active) : true,
-  };
+function ReadOnlyField({ label, value, testId }) {
+  return (
+    <div className="flex flex-col gap-1">
+      <span className="text-sm font-medium">{label}</span>
+      <span
+        className="flex h-8 items-center rounded-lg border border-input bg-muted/40 px-2.5 text-sm text-muted-foreground"
+        data-testid={testId}
+      >
+        {value}
+      </span>
+    </div>
+  );
 }
 
-function ConsultantServiceForm({ isEdit, item }) {
-  const { user, consultantId } = useMyConsultant();
+function ConsultantServiceForm({ item }) {
   const router = useRouter();
-  const create = useCreateConsultantService();
   const update = useUpdateConsultantService();
-  const mutation = isEdit ? update : create;
-  const fieldNames = Object.keys(consultantServiceSchema.shape);
-
-  const servicesQuery = useServicesQuery();
-  const services = servicesQuery.data ?? [];
 
   const form = useForm({
     resolver: zodResolver(consultantServiceSchema),
-    defaultValues: toFormValues(item),
+    defaultValues: { is_active: Boolean(item?.is_active) },
   });
 
   const handleError = (error) => {
     if (error instanceof ApiError) {
-      for (const [field, messages] of Object.entries(error.errors ?? {})) {
-        if (fieldNames.includes(field)) {
-          const message = Array.isArray(messages) ? messages[0] : messages;
-          form.setError(field, { message });
-        }
+      const fieldError = error.errors?.is_active;
+      if (fieldError) {
+        form.setError("is_active", {
+          message: Array.isArray(fieldError) ? fieldError[0] : fieldError,
+        });
       }
       form.setError("root", { message: error.message });
     } else {
@@ -367,145 +265,44 @@ function ConsultantServiceForm({ isEdit, item }) {
   };
 
   const onSubmit = form.handleSubmit((values) => {
-    const payload = {
-      consultant_id: consultantId,
-      service_id: Number(values.service_id),
-      price: Number(values.price),
-      duration: Number(values.duration),
-      break_duration: Number(values.break_duration),
-      is_active: values.is_active,
-    };
-    if (isEdit) {
-      update.mutate(
-        { id: item.id, payload },
-        {
-          onSuccess: () => {
-            toast.add({ title: "Hizmet güncellendi", type: "success" });
-            router.push(LIST_PATH);
-          },
-          onError: handleError,
-        }
-      );
-      return;
-    }
-    create.mutate(payload, {
-      onSuccess: () => {
-        toast.add({ title: "Hizmet eklendi", type: "success" });
-        router.push(LIST_PATH);
-      },
-      onError: handleError,
-    });
+    // Yalnız aktiflik gönderilir; fiyat/süre/mola alanlarını backend
+    // danışmana kapatır (422).
+    update.mutate(
+      { id: item.id, payload: { is_active: values.is_active } },
+      {
+        onSuccess: () => {
+          toast.add({ title: "Hizmet güncellendi", type: "success" });
+          router.push(LIST_PATH);
+        },
+        onError: handleError,
+      }
+    );
   });
 
   return (
     <form onSubmit={onSubmit} className="flex flex-col gap-4" noValidate>
-      <div className="flex flex-col gap-1.5">
-        <Label>Danışman</Label>
-        <p className="text-sm text-muted-foreground">
-          {user?.name ?? user?.first_name ?? "Kendi hesabınız"} (kendi
-          kayıtlarınız)
-        </p>
-      </div>
-      <Controller
-        control={form.control}
-        name="service_id"
-        render={({ field }) => (
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor="service_id">Hizmet</Label>
-            {servicesQuery.isPending ? (
-              <div className="flex h-8 items-center gap-2 rounded-lg border border-input px-2.5 text-sm text-muted-foreground">
-                <LoaderCircle className="size-4 animate-spin" />
-                Yükleniyor...
-              </div>
-            ) : (
-              <select
-                id="service_id"
-                className={selectClassName}
-                aria-invalid={Boolean(form.formState.errors.service_id)}
-                name={field.name}
-                value={field.value}
-                onChange={field.onChange}
-                onBlur={field.onBlur}
-              >
-                <option value="">Hizmet seçin</option>
-                {services.map((service) => (
-                  <option key={service.id} value={service.id}>
-                    {service.name}
-                  </option>
-                ))}
-              </select>
-            )}
-            {form.formState.errors.service_id && (
-              <p className="text-xs text-destructive">
-                {form.formState.errors.service_id.message}
-              </p>
-            )}
-          </div>
-        )}
+      <AdminOnlyNotice />
+      <ReadOnlyField
+        label="Hizmet"
+        testId="hizmet-adi"
+        value={item.serviceName ?? "—"}
       />
-      <div className="flex flex-col gap-1.5">
-        <Label htmlFor="price">Fiyat (TL)</Label>
-        <Input
-          id="price"
-          type="number"
-          inputMode="decimal"
-          min="0"
-          step="0.01"
-          placeholder="Örn. 150"
-          aria-describedby="price-help"
-          aria-invalid={Boolean(form.formState.errors.price)}
-          {...form.register("price")}
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+        <ReadOnlyField
+          label="Fiyat"
+          testId="hizmet-fiyat"
+          value={formatPrice(item.price)}
         />
-        <p id="price-help" className="text-xs text-muted-foreground">
-          Zorunlu. 0 girilirse seans ücretsiz olur.
-        </p>
-        {form.formState.errors.price && (
-          <p className="text-xs text-destructive">
-            {form.formState.errors.price.message}
-          </p>
-        )}
-      </div>
-      <div className="flex flex-col gap-1.5">
-        <Label htmlFor="duration">
-          Süre (dakika, en fazla {DURATION_MAX_MINUTES})
-        </Label>
-        <Input
-          id="duration"
-          type="number"
-          inputMode="numeric"
-          min="1"
-          max={DURATION_MAX_MINUTES}
-          step="1"
-          placeholder="Örn. 60"
-          aria-invalid={Boolean(form.formState.errors.duration)}
-          {...form.register("duration")}
+        <ReadOnlyField
+          label="Süre"
+          testId="hizmet-sure"
+          value={`${item.duration ?? "—"} dk`}
         />
-        {form.formState.errors.duration && (
-          <p className="text-xs text-destructive">
-            {form.formState.errors.duration.message}
-          </p>
-        )}
-      </div>
-      <div className="flex flex-col gap-1.5">
-        <Label htmlFor="break_duration">
-          Mola Süresi (dakika, en fazla {BREAK_DURATION_MAX_MINUTES})
-        </Label>
-        <Input
-          id="break_duration"
-          type="number"
-          inputMode="numeric"
-          min="0"
-          max={BREAK_DURATION_MAX_MINUTES}
-          step="1"
-          placeholder="Örn. 15"
-          aria-invalid={Boolean(form.formState.errors.break_duration)}
-          {...form.register("break_duration")}
+        <ReadOnlyField
+          label="Mola Süresi"
+          testId="hizmet-mola"
+          value={`${item.break_duration ?? 0} dk`}
         />
-        {form.formState.errors.break_duration && (
-          <p className="text-xs text-destructive">
-            {form.formState.errors.break_duration.message}
-          </p>
-        )}
       </div>
       <div className="flex items-center justify-between gap-3">
         <div className="flex flex-col gap-0.5">
@@ -532,15 +329,11 @@ function ConsultantServiceForm({ isEdit, item }) {
         </p>
       )}
       <div className="flex items-center justify-end gap-2">
-        <Button type="submit" disabled={mutation.isPending} className="h-10">
-          {mutation.isPending && (
+        <Button type="submit" disabled={update.isPending} className="h-10">
+          {update.isPending && (
             <LoaderCircle className="size-4 animate-spin" />
           )}
-          {mutation.isPending
-            ? "Kaydediliyor..."
-            : isEdit
-              ? "Kaydet"
-              : "Oluştur"}
+          {update.isPending ? "Kaydediliyor..." : "Kaydet"}
         </Button>
       </div>
     </form>
@@ -557,10 +350,22 @@ export function ConsultantServiceCreatePage() {
       backHref={LIST_PATH}
       backLabel="Hizmetlerim"
       title="Yeni Hizmet"
-      description="Kendinize hizmet ekleyin ve fiyat/süre bilgilerinizi belirleyin"
-      cardTitle="Hizmet Bilgileri"
+      cardTitle="Hizmet Ekleme"
     >
-      <ConsultantServiceForm isEdit={false} item={null} />
+      <div className="flex flex-col items-center gap-3 py-6 text-center">
+        <p className="text-sm font-medium">
+          Hizmet ekleme yalnızca yönetici tarafından yapılabilir.
+        </p>
+        <p className="text-sm text-muted-foreground">
+          Yeni bir hizmet sunmak istiyorsanız yöneticinizle iletişime geçin.
+        </p>
+        <Link
+          className="text-sm text-muted-foreground hover:text-foreground"
+          href={LIST_PATH}
+        >
+          ← Hizmetlerime Dön
+        </Link>
+      </div>
     </AdminFormPage>
   );
 }
@@ -639,7 +444,7 @@ export function ConsultantServiceEditPage({ id }) {
       description={item.serviceName}
       cardTitle="Hizmet Bilgileri"
     >
-      <ConsultantServiceForm key={item.id} isEdit item={item} />
+      <ConsultantServiceForm key={item.id} item={item} />
     </AdminFormPage>
   );
 }

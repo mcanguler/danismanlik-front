@@ -7,6 +7,7 @@ import {
   BadgeCheck,
   CircleAlert,
   CircleCheck,
+  Clock,
   CreditCard,
   Download,
   GraduationCap,
@@ -105,6 +106,79 @@ function OrderSummaryCard({ order }) {
   );
 }
 
+// P06-B02: Ödenmemiş randevu siparişinin son ödeme anı (backend
+// `payment_due_at`, ISO 8601). Alan yoksa geri sayım gösterilmez.
+function paymentDueTime(order) {
+  const raw = order?.payment_due_at ?? order?.paymentDueAt ?? null;
+  if (!raw) return null;
+  const time = new Date(raw).getTime();
+  return Number.isFinite(time) ? time : null;
+}
+
+function useNow(active) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (!active) return undefined;
+    const tick = () => setNow(Date.now());
+    tick();
+    const timer = setInterval(tick, 1000);
+    return () => clearInterval(timer);
+  }, [active]);
+  return now;
+}
+
+function formatClock(time) {
+  const date = new Date(time);
+  return `${String(date.getHours()).padStart(2, "0")}:${String(date.getMinutes()).padStart(2, "0")}`;
+}
+
+function formatRemaining(ms) {
+  const totalSeconds = Math.max(0, Math.ceil(ms / 1000));
+  const minutes = Math.floor(totalSeconds / 60);
+  const seconds = totalSeconds % 60;
+  return `${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`;
+}
+
+function PaymentCountdown({ dueTime, remainingMs }) {
+  const minutesLeft = Math.max(1, Math.ceil(remainingMs / 60000));
+  return (
+    <div
+      className="mt-4 flex items-start gap-3 rounded-2xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-sm"
+      data-testid="odeme-geri-sayim"
+    >
+      <Clock aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-amber-600" />
+      <div className="flex flex-col gap-0.5">
+        <p className="font-medium text-on-surface">
+          Ödemenizi {minutesLeft} dakika içinde tamamlayın.
+        </p>
+        <p className="text-on-surface-variant">
+          Randevu saatiniz {formatClock(dueTime)} saatine kadar sizin için
+          ayrıldı. Kalan süre:{" "}
+          <span className="font-semibold tabular-nums" role="timer">
+            {formatRemaining(remainingMs)}
+          </span>
+        </p>
+      </div>
+    </div>
+  );
+}
+
+function PaymentExpired() {
+  return (
+    <div
+      className="flex flex-col items-center gap-3 rounded-[2rem] border border-destructive/20 bg-canvas-pure px-6 py-10 text-center shadow-[0_2px_12px_rgba(92,29,36,0.03)]"
+      data-testid="odeme-suresi-doldu"
+    >
+      <Clock className="size-7 text-destructive" />
+      <p className="max-w-md text-sm font-medium">
+        Ödeme süresi doldu. Randevu talebiniz iptal edildi ve saat yeniden
+        açıldı. Lütfen yeni bir saat seçin.
+      </p>
+      <Button render={<Link href="/hizmetler" />}>Yeni Saat Seç</Button>
+    </div>
+  );
+}
+
 function PaymentProcessing() {
   return (
     <div className="flex flex-col items-center justify-center gap-4 rounded-[2rem] border border-border-delicate bg-canvas-pure px-6 py-16 text-center shadow-[0_4px_24px_rgba(92,29,36,0.04)]">
@@ -151,6 +225,10 @@ export function PaymentCheckout({ orderId }) {
   const hasCourseItem = (order?.items ?? []).some(
     (item) => item.itemType === "COURSE"
   );
+  const dueTime = hasAppointmentItem ? paymentDueTime(order) : null;
+  const now = useNow(Boolean(dueTime) && isPendingOrder);
+  const remainingMs = dueTime ? dueTime - now : null;
+  const paymentExpired = remainingMs !== null && remainingMs <= 0;
   const universalDownloadsQuery = useOrderDownloadsQuery(orderId, {
     enabled: orderStatus === ORDER_STATUSES.PAID,
   });
@@ -188,17 +266,30 @@ export function PaymentCheckout({ orderId }) {
 
   const startPayment = useCreateOrderPayment();
 
+  // Ödeme başlatma durumu yerel tutulur: mutate düzeyindeki onSuccess ve
+  // startPayment.isPending, efekt temizliğinde (StrictMode / yeniden bağlanma)
+  // gözlemci aboneliği kesilince güncellenmeyebiliyor ve ekran "hazırlanıyor"
+  // durumunda takılı kalıyordu. mutateAsync'in sözü her durumda sonuçlanır.
+  const [initiating, setInitiating] = useState(false);
   const initiate = () => {
-    startPayment.mutate(orderId, {
-      onSuccess: (result) => {
-        setIframeUrl(result.paytr.iframeUrl || null);
-        setInitError(null);
-      },
-      onError: (error) => {
+    setInitiating(true);
+    setInitError(null);
+    startPayment
+      .mutateAsync(orderId)
+      .then((result) => {
+        const url = result?.paytr?.iframeUrl || null;
+        setIframeUrl(url);
+        if (!url) {
+          setInitError(
+            new ApiError("Ödeme ekranı açılamadı. Lütfen tekrar deneyin.", 0)
+          );
+        }
+      })
+      .catch((error) => {
         setIframeUrl(null);
         setInitError(error);
-      },
-    });
+      })
+      .finally(() => setInitiating(false));
   };
 
   useEffect(() => {
@@ -394,6 +485,15 @@ export function PaymentCheckout({ orderId }) {
       (item) => item.status === PAYMENT_STATUSES.FAILED
     );
 
+    // P06-B02: Süresi dolduğu için iptal edilen randevu siparişi.
+    if (orderStatus === ORDER_STATUSES.CANCELLED && paymentExpired) {
+      return (
+        <ResultShell>
+          <PaymentExpired />
+        </ResultShell>
+      );
+    }
+
     return (
       <ResultShell>
         <CircleAlert className="size-14 text-destructive" />
@@ -438,20 +538,26 @@ export function PaymentCheckout({ orderId }) {
 
       <OrderSummaryCard order={order} />
 
+      {dueTime && !paymentExpired && (
+        <PaymentCountdown dueTime={dueTime} remainingMs={remainingMs} />
+      )}
+
       <div className="mt-4">
-        {errorMessage ? (
+        {paymentExpired ? (
+          <PaymentExpired />
+        ) : errorMessage ? (
           <div className="flex flex-col items-center gap-3 rounded-[2rem] border border-destructive/20 bg-canvas-pure px-6 py-10 text-center shadow-[0_2px_12px_rgba(92,29,36,0.03)]">
             <CircleAlert className="size-7 text-destructive" />
             <p className="text-sm font-medium">Ödeme başlatılamadı</p>
             <p className="text-sm text-muted-foreground">{errorMessage}</p>
             <Button
-              disabled={startPayment.isPending}
+              disabled={initiating}
               onClick={() => {
                 initiatedRef.current = true;
                 initiate();
               }}
             >
-              {startPayment.isPending ? (
+              {initiating ? (
                 <RefreshCw className="size-4 animate-spin" />
               ) : (
                 <CreditCard className="size-4" />
@@ -459,7 +565,7 @@ export function PaymentCheckout({ orderId }) {
               Tekrar Dene
             </Button>
           </div>
-        ) : startPayment.isPending || !iframeUrl ? (
+        ) : initiating || !iframeUrl ? (
           <PaymentProcessing />
         ) : (
           <div className="overflow-hidden rounded-[2rem] border border-border-delicate bg-canvas-pure shadow-[0_8px_32px_rgba(92,29,36,0.06)]">

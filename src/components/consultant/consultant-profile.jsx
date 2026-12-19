@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect } from "react";
+import { useMemo } from "react";
 import { format } from "date-fns";
 import { tr } from "date-fns/locale";
 import {
@@ -17,6 +17,7 @@ import { Controller, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { PhoneInput, normalizePhoneToE164 } from "@/components/phone-input";
+import { ChangePasswordCard } from "@/components/auth/change-password-card";
 import { ApiError } from "@/lib/api";
 import { toast } from "@/components/ui/toast";
 import { useMyConsultant } from "@/lib/consultant-scope";
@@ -63,15 +64,35 @@ export function ConsultantProfilePage() {
   const updateProfile = useUpdateProfile();
   const consultantQuery = useConsultantQuery(hasConsultant ? consultantId : null);
 
+  // P05-B02: Sunucudan gelen kullanıcı verisini `values` ile bağla. Elle
+  // `form.reset()` çağrısı alan kayıtlarını (fields ref) siliyordu; reset
+  // sonrası yeniden render gelmezse yazılan değer forma işlenmiyor ve PATCH
+  // eski değerle gidiyordu. `values` yolu alan kayıtlarını korur, değer
+  // değişmediyse reset yapmaz ve kullanıcının düzenlediği alanları ezmez.
+  const hasUser = Boolean(user);
+  const userFirstName = user?.first_name;
+  const userLastName = user?.last_name;
+  const userPhone = user?.phone;
+  const userEmail = user?.email;
+  const userValues = useMemo(
+    () =>
+      hasUser
+        ? toFormValues({
+            first_name: userFirstName,
+            last_name: userLastName,
+            phone: userPhone,
+            email: userEmail,
+          })
+        : undefined,
+    [hasUser, userFirstName, userLastName, userPhone, userEmail]
+  );
+
   const form = useForm({
     resolver: zodResolver(profileSchema),
     defaultValues: toFormValues(user),
+    values: userValues,
+    resetOptions: { keepDirtyValues: true },
   });
-
-  useEffect(() => {
-    if (!user) return;
-    form.reset(toFormValues(user));
-  }, [user?.id, user?.updated_at, form, user]);
 
   const consultant = consultantQuery.data ?? null;
   const createdAt = user?.created_at
@@ -215,6 +236,13 @@ export function ConsultantProfilePage() {
               </div>
             </div>
           </div>
+
+          <p
+            className="rounded-xl bg-surface-container-low px-4 py-3 font-body-sm text-body-sm text-on-surface-variant"
+            data-testid="biyografi-notu"
+          >
+            Biyografi ve profil fotoğrafınız yönetici tarafından düzenlenir.
+          </p>
 
           {consultant?.biography && (
             <div className="rounded-2xl bg-surface-container-lowest p-6 shadow-sm">
@@ -383,6 +411,11 @@ export function ConsultantProfilePage() {
               </div>
             </form>
           </div>
+          <ChangePasswordCard
+            className="rounded-2xl bg-surface-container-lowest p-6 shadow-sm sm:p-8"
+            fieldClassName={fieldClass}
+            titleClassName="font-title-lg text-title-lg text-primary"
+          />
         </div>
       </div>
     </div>

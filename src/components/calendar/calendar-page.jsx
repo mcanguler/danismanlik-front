@@ -7,7 +7,10 @@ import {
   ChevronLeft,
   ChevronRight,
   CircleAlert,
+  Ban,
   Clock,
+  Coffee,
+  ExternalLink,
   Layers,
   LoaderCircle,
   Pencil,
@@ -15,6 +18,7 @@ import {
   UsersRound,
 } from "lucide-react";
 import { format, addDays, isSameDay } from "date-fns";
+import { tr } from "date-fns/locale";
 import { Button } from "@/components/ui/button";
 import { AppointmentStatusBadge } from "@/components/appointments/appointment-status-badge";
 import {
@@ -41,6 +45,9 @@ import {
   useCancelAppointment,
 } from "@/lib/appointments";
 import { useConsultantsQuery } from "@/lib/consultants";
+import { useBlockedTimesQuery } from "@/lib/blocked-times";
+import { useBreaksQuery } from "@/lib/breaks";
+import { useWorkingHoursQuery } from "@/lib/working-hours";
 
 const MONTH_NAMES = [
   "Ocak",
@@ -73,10 +80,79 @@ const STATUS_DOT_CLASSES = {
   [APPOINTMENT_STATUSES.CANCELLED]: "bg-destructive",
 };
 
+const LEGEND_STATUSES = [
+  APPOINTMENT_STATUSES.PENDING,
+  APPOINTMENT_STATUSES.CONFIRMED,
+  APPOINTMENT_STATUSES.COMPLETED,
+  APPOINTMENT_STATUSES.CANCELLED,
+];
+
+const BLOCKED_DAY_CLASSES =
+  "bg-[repeating-linear-gradient(135deg,transparent_0_6px,rgba(148,163,184,0.22)_6px_12px)]";
+
 function chipLabel(appointment, role) {
   return role === ROLES.CUSTOMER
     ? appointment.consultantName
     : appointment.customerName;
+}
+
+function chipTitle(appointment, role) {
+  const parts = [
+    formatTimeLabel(appointment.startAt),
+    chipLabel(appointment, role),
+  ];
+  if (role === ROLES.ADMIN && appointment.consultantName) {
+    parts.push(`Danışman: ${appointment.consultantName}`);
+  }
+  parts.push(APPOINTMENT_STATUS_LABELS[appointment.status] ?? "");
+  return parts.filter(Boolean).join(" · ");
+}
+
+// Kapalı zaman kayıtları duvar saati (Europe/Istanbul) olarak gelir; saat
+// dilimi dönüşümü yapmadan yerel Date'e çevrilir.
+function parseWallClock(value) {
+  const match = /^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})/.exec(
+    String(value ?? "")
+  );
+  if (!match) return null;
+  const [, y, m, d, h, mi] = match.map(Number);
+  return new Date(y, m - 1, d, h, mi);
+}
+
+function pad2(value) {
+  return String(value).padStart(2, "0");
+}
+
+function clockLabel(date) {
+  return `${pad2(date.getHours())}:${pad2(date.getMinutes())}`;
+}
+
+// ISO hafta günü: Pazartesi = 1 ... Pazar = 7 (çalışma saati kayıtlarıyla aynı).
+function isoWeekday(date) {
+  return ((date.getDay() + 6) % 7) + 1;
+}
+
+// Seçili güne düşen kapalı zaman parçaları (çok günlü kayıtlar güne kırpılır).
+function blockedSegmentsFor(day, blockedTimes) {
+  const dayStart = new Date(day.getFullYear(), day.getMonth(), day.getDate());
+  const dayEnd = addDays(dayStart, 1);
+  const segments = [];
+  for (const item of blockedTimes) {
+    const start = parseWallClock(item.start_at);
+    const end = parseWallClock(item.end_at);
+    if (!start || !end || end <= dayStart || start >= dayEnd) continue;
+    const from = start > dayStart ? start : dayStart;
+    const to = end < dayEnd ? end : dayEnd;
+    const fullDay = from <= dayStart && to >= dayEnd;
+    segments.push({
+      id: item.id,
+      label: fullDay
+        ? "Tüm gün"
+        : `${clockLabel(from)} - ${to >= dayEnd ? "24:00" : clockLabel(to)}`,
+      reason: item.reason || "",
+    });
+  }
+  return segments;
 }
 
 function parseIso(value) {
@@ -114,6 +190,65 @@ export function CalendarPage() {
   const [cancelling, setCancelling] = useState(null);
 
   const appointments = useMemo(() => query.data ?? [], [query.data]);
+
+  // P05-B04: Danışman kendi programını, yönetici seçili danışmanın programını
+  // (çalışma saati, mola, kapalı zaman) takvimde görür.
+  const scheduleConsultantId = isAdmin ? consultantFilter : null;
+  const showSchedule =
+    role === ROLES.CONSULTANT || (isAdmin && Boolean(consultantFilter));
+  const scheduleFilters = scheduleConsultantId
+    ? { consultant_id: scheduleConsultantId }
+    : {};
+  const workingHoursQuery = useWorkingHoursQuery(scheduleFilters, {
+    enabled: showSchedule,
+  });
+  const breaksQuery = useBreaksQuery(scheduleFilters, {
+    enabled: showSchedule,
+  });
+  const blockedTimesQuery = useBlockedTimesQuery(scheduleFilters, {
+    enabled: showSchedule,
+  });
+
+  const schedule = useMemo(() => {
+    if (!showSchedule) return null;
+    const ownedBy = (item) =>
+      !scheduleConsultantId ||
+      String(item.consultant_id ?? "") === String(scheduleConsultantId);
+    return {
+      loaded: workingHoursQuery.isSuccess,
+      workingHours: (workingHoursQuery.data ?? []).filter(
+        (item) => ownedBy(item) && item.is_active !== false
+      ),
+      breaks: (breaksQuery.data ?? []).filter(ownedBy),
+      blockedTimes: (blockedTimesQuery.data ?? []).filter(ownedBy),
+    };
+  }, [
+    showSchedule,
+    scheduleConsultantId,
+    workingHoursQuery.isSuccess,
+    workingHoursQuery.data,
+    breaksQuery.data,
+    blockedTimesQuery.data,
+  ]);
+
+  const scheduleFor = (day) => {
+    if (!schedule || !day) return null;
+    const weekday = isoWeekday(day);
+    const hours = schedule.workingHours
+      .filter((item) => item.day_of_week === weekday)
+      .sort((a, b) => a.start_time.localeCompare(b.start_time));
+    const breaks = schedule.breaks
+      .filter((item) => item.day_of_week === weekday)
+      .sort((a, b) => a.start_time.localeCompare(b.start_time));
+    return {
+      hours,
+      breaks,
+      blocked: blockedSegmentsFor(day, schedule.blockedTimes),
+      isWorkingDay: hours.length > 0,
+      // Çalışma saati hiç tanımlı değilse günleri soluk göstermeyiz.
+      hasAnyHours: schedule.loaded && schedule.workingHours.length > 0,
+    };
+  };
 
   const filtered = useMemo(() => {
     let list = appointments;
@@ -159,6 +294,11 @@ export function CalendarPage() {
 
   const selectedKey = selectedDay ? dayKey(selectedDay) : null;
   const dayAppointments = selectedKey ? (byDay.get(selectedKey) ?? []) : [];
+  const dayCancelledCount = dayAppointments.filter(
+    (appointment) => appointment.status === APPOINTMENT_STATUSES.CANCELLED
+  ).length;
+  const dayActiveCount = dayAppointments.length - dayCancelledCount;
+  const selectedSchedule = scheduleFor(selectedDay);
   const daySorted = [...dayAppointments].sort((a, b) =>
     String(a.startAt ?? "").localeCompare(String(b.startAt ?? ""))
   );
@@ -304,7 +444,7 @@ export function CalendarPage() {
             </div>
             <div className="flex items-center gap-2">
               <span className="text-xs text-muted-foreground">
-                {monthAppointmentCount} randevu
+                {monthAppointmentCount} aktif randevu
               </span>
               <Button
                 onClick={() => {
@@ -337,17 +477,26 @@ export function CalendarPage() {
                 const inMonth = day.getMonth() === monthOffsetDate.getMonth();
                 const isToday = isSameDay(day, new Date());
                 const isSelected = selectedDay && isSameDay(day, selectedDay);
+                const daySchedule = scheduleFor(day);
+                const isBlocked = Boolean(daySchedule?.blocked.length);
+                const isOffDay = Boolean(
+                  daySchedule?.hasAnyHours && !daySchedule.isWorkingDay
+                );
 
                 return (
                   <button
-                    aria-label={`${day.getDate()} ${MONTH_NAMES[day.getMonth()]} ${day.getFullYear()}`}
+                    aria-label={`${day.getDate()} ${MONTH_NAMES[day.getMonth()]} ${day.getFullYear()}${isBlocked ? ", kapalı zaman var" : ""}${isOffDay ? ", çalışma günü değil" : ""}`}
                     className={cn(
                       "flex min-h-16 flex-col gap-1 rounded-lg border p-1.5 text-left transition-colors sm:min-h-24 lg:min-h-28",
                       inMonth ? "bg-background" : "bg-muted/30",
+                      isOffDay && "bg-muted/50 text-muted-foreground",
+                      isBlocked && BLOCKED_DAY_CLASSES,
                       isSelected
                         ? "border-primary ring-2 ring-ring/30"
                         : "hover:bg-accent/40"
                     )}
+                    data-blocked={isBlocked ? "true" : undefined}
+                    data-off-day={isOffDay ? "true" : undefined}
                     key={key}
                     onClick={() => setSelectedDay(day)}
                     type="button"
@@ -361,20 +510,38 @@ export function CalendarPage() {
                     >
                       {day.getDate()}
                     </span>
+                    {isBlocked && (
+                      <span className="hidden text-[10px] font-medium leading-tight text-muted-foreground sm:block">
+                        Kapalı
+                      </span>
+                    )}
                     <span className="hidden flex-col gap-0.5 sm:flex">
-                      {dayItems.slice(0, 2).map((appointment) => (
-                        <span
-                          className={cn(
-                            "truncate rounded border-l-2 bg-muted/50 px-1 py-0.5 text-[10px] leading-tight",
-                            STATUS_CHIP_CLASSES[appointment.status] ??
-                              "border-l-muted-foreground"
-                          )}
-                          key={appointment.id}
-                        >
-                          {formatTimeLabel(appointment.startAt)}{" "}
-                          {chipLabel(appointment, role)}
-                        </span>
-                      ))}
+                      {dayItems.slice(0, 2).map((appointment) => {
+                        const isCancelled =
+                          appointment.status === APPOINTMENT_STATUSES.CANCELLED;
+                        return (
+                          <span
+                            className={cn(
+                              "truncate rounded border-l-2 bg-muted/50 px-1 py-0.5 text-[10px] leading-tight",
+                              STATUS_CHIP_CLASSES[appointment.status] ??
+                                "border-l-muted-foreground",
+                              isCancelled && "text-muted-foreground"
+                            )}
+                            key={appointment.id}
+                            title={chipTitle(appointment, role)}
+                          >
+                            {isCancelled && (
+                              <span className="mr-0.5 font-semibold text-destructive">
+                                İptal
+                              </span>
+                            )}
+                            <span className={cn(isCancelled && "line-through")}>
+                              {formatTimeLabel(appointment.startAt)}{" "}
+                              {chipLabel(appointment, role)}
+                            </span>
+                          </span>
+                        );
+                      })}
                       {dayItems.length > 2 && (
                         <span className="text-[10px] text-muted-foreground">
                           +{dayItems.length - 2} daha
@@ -397,6 +564,39 @@ export function CalendarPage() {
                 );
               })}
             </div>
+            <ul
+              aria-label="Takvim renk açıklaması"
+              className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-muted-foreground"
+              data-testid="takvim-lejant"
+            >
+              {LEGEND_STATUSES.map((status) => (
+                <li className="flex items-center gap-1.5" key={status}>
+                  <span
+                    aria-hidden="true"
+                    className={cn("size-2.5 rounded-full", STATUS_DOT_CLASSES[status])}
+                  />
+                  {APPOINTMENT_STATUS_LABELS[status]}
+                </li>
+              ))}
+              {showSchedule && (
+                <>
+                  <li className="flex items-center gap-1.5">
+                    <span
+                      aria-hidden="true"
+                      className={cn("size-3 rounded-sm border", BLOCKED_DAY_CLASSES)}
+                    />
+                    Kapalı zaman
+                  </li>
+                  <li className="flex items-center gap-1.5">
+                    <span
+                      aria-hidden="true"
+                      className="size-3 rounded-sm border bg-muted/50"
+                    />
+                    Çalışma günü değil
+                  </li>
+                </>
+              )}
+            </ul>
           </div>
         </div>
 
@@ -405,11 +605,12 @@ export function CalendarPage() {
             <div>
               <h2 className="font-title-md text-title-md font-semibold">
                 {selectedDay
-                  ? format(selectedDay, "d MMMM yyyy")
+                  ? format(selectedDay, "d MMMM yyyy", { locale: tr })
                   : "Gün Seçin"}
               </h2>
               <p className="text-xs text-muted-foreground">
-                {dayAppointments.length} randevu
+                {dayActiveCount} aktif randevu
+                {dayCancelledCount > 0 ? ` · ${dayCancelledCount} iptal` : ""}
               </p>
             </div>
             {selectedDay && (
@@ -457,6 +658,46 @@ export function CalendarPage() {
               </div>
             )}
 
+            {selectedDay && selectedSchedule && (
+              <div
+                className="mb-3 flex flex-col gap-1.5 rounded-xl bg-muted/40 p-3 text-xs"
+                data-testid="takvim-gun-programi"
+              >
+                {selectedSchedule.isWorkingDay ? (
+                  <span className="flex items-center gap-1.5">
+                    <Clock className="size-3.5 shrink-0 text-muted-foreground" />
+                    Çalışma saatleri:{" "}
+                    {selectedSchedule.hours
+                      .map((item) => `${item.start_time} - ${item.end_time}`)
+                      .join(", ")}
+                  </span>
+                ) : (
+                  <span className="flex items-center gap-1.5 text-muted-foreground">
+                    <Clock className="size-3.5 shrink-0" />
+                    {role === ROLES.CONSULTANT
+                      ? "Bu gün için çalışma saatiniz tanımlı değil."
+                      : "Bu gün için çalışma saati tanımlı değil."}
+                  </span>
+                )}
+                {selectedSchedule.breaks.map((item) => (
+                  <span className="flex items-center gap-1.5" key={`break-${item.id}`}>
+                    <Coffee className="size-3.5 shrink-0 text-muted-foreground" />
+                    Mola: {item.start_time} - {item.end_time}
+                  </span>
+                ))}
+                {selectedSchedule.blocked.map((item) => (
+                  <span
+                    className="flex items-center gap-1.5 font-medium text-foreground"
+                    key={`blocked-${item.id}`}
+                  >
+                    <Ban className="size-3.5 shrink-0 text-destructive" />
+                    Kapalı zaman: {item.label}
+                    {item.reason ? ` (${item.reason})` : ""}
+                  </span>
+                ))}
+              </div>
+            )}
+
             {!query.isPending && !query.isError && selectedDay && (
               <>
                 {daySorted.length === 0 ? (
@@ -499,11 +740,24 @@ export function CalendarPage() {
                             <Layers className="size-3.5 shrink-0" />
                             Hizmet: {appointment.serviceName ?? "—"}
                           </span>
-                          {appointment.notes && (
+                          {appointment.notesDisplay && (
                             <span className="line-clamp-2">
-                              Not: {appointment.notes}
+                              Not: {appointment.notesDisplay}
                             </span>
                           )}
+                          {appointment.status === APPOINTMENT_STATUSES.CONFIRMED &&
+                            appointment.effectiveMeetingUrl && (
+                              <a
+                                className="flex items-center gap-1.5 font-medium text-primary underline-offset-2 hover:underline"
+                                data-testid="gorusmeye-katil"
+                                href={appointment.effectiveMeetingUrl}
+                                rel="noopener noreferrer"
+                                target="_blank"
+                              >
+                                <ExternalLink className="size-3.5 shrink-0" />
+                                Görüşmeye Katıl
+                              </a>
+                            )}
                         </div>
                         <div className="flex items-center justify-end gap-2">
                           {canEdit() && (
@@ -554,7 +808,7 @@ export function CalendarPage() {
             <AlertDialogTitle>Randevuyu iptal et</AlertDialogTitle>
             <AlertDialogDescription>
               {cancelling
-                ? `${formatTimeLabel(cancelling.startAt)} randevusu iptal edilecek. Bu işlem geri alınamaz.`
+                ? `${format(parseIso(cancelling.startAt) ?? new Date(), "d MMMM yyyy", { locale: tr })} ${formatTimeLabel(cancelling.startAt)} randevusu iptal edilecek. Ödemesi beklenen sipariş varsa o da iptal edilir; ödenmiş randevularda iade için bizimle iletişime geçin. Bu işlem geri alınamaz.`
                 : ""}
             </AlertDialogDescription>
           </AlertDialogHeader>

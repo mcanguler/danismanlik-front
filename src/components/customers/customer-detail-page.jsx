@@ -24,7 +24,11 @@ import { toast } from "@/components/ui/toast";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { AppointmentStatusBadge } from "@/components/appointments/appointment-status-badge";
 import { ApiError } from "@/lib/api";
-import { formatDateLabel, formatTimeLabel } from "@/lib/appointments";
+import {
+  formatDateLabel,
+  formatTimeLabel,
+  splitConsentStamp,
+} from "@/lib/appointments";
 import {
   ADDRESS_TYPE_LABELS,
   useCustomerDetailQuery,
@@ -187,9 +191,9 @@ function AppointmentRow({ appointment }) {
             </span>
           )}
         </p>
-        {appointment.notes && (
+        {splitConsentStamp(appointment.notes).text && (
           <p className="mt-1 line-clamp-2 text-xs text-muted-foreground">
-            {appointment.notes}
+            {splitConsentStamp(appointment.notes).text}
           </p>
         )}
       </div>

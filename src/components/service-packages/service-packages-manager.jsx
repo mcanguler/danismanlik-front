@@ -37,11 +37,24 @@ import {
   packageTotalQuantity,
   useDeleteServicePackage,
   useServicePackagesQuery,
+  useUpdateServicePackage,
 } from "@/lib/service-packages";
 import { formatPrice } from "@/lib/format";
 import { getQueryErrorMessage } from "@/lib/query-errors";
 
 const LIST_PATH = "/dashboard/admin/paketler";
+
+// Backend sayımları (purchases_count, order_items_count) gelmezse null döner.
+function countOf(value) {
+  if (value === undefined || value === null || value === "") return null;
+  const count = Number(value);
+  return Number.isFinite(count) ? count : null;
+}
+
+function purchaseSummary(servicePackage) {
+  const purchases = countOf(servicePackage?.purchases_count);
+  return purchases === null ? "" : ` · ${purchases} satın alım`;
+}
 
 function PackageAvatar({ servicePackage }) {
   return (
@@ -62,9 +75,52 @@ export function ServicePackagesManager() {
   const router = useRouter();
   const [deleting, setDeleting] = useState(null);
   const deleteMutation = useDeleteServicePackage();
+  const deactivateMutation = useUpdateServicePackage();
 
   const query = useServicePackagesQuery();
   const packages = query.data ?? [];
+
+  const purchasesCount = countOf(deleting?.purchases_count);
+  const ordersCount = countOf(deleting?.order_items_count ?? deleting?.orders_count);
+  const countsKnown = purchasesCount !== null || ordersCount !== null;
+  const hasPurchases = (purchasesCount ?? 0) > 0;
+  const hasOrders = (ordersCount ?? 0) > 0;
+  const blocked = hasPurchases || hasOrders;
+  const deletingName = deleting?.name ?? "";
+
+  let deleteDescription;
+  if (hasPurchases) {
+    deleteDescription = `"${deletingName}" paketi ${purchasesCount} kez satın alınmış. Satın alınmış paketler, müşterilerin seans haklarını korumak için silinemez. Satıştan kaldırmak için paketi pasife alın.`;
+  } else if (hasOrders) {
+    deleteDescription = `"${deletingName}" paketine ait ${ordersCount} sipariş var. Siparişi olan paketler silinemez. Satıştan kaldırmak için paketi pasife alın.`;
+  } else if (countsKnown) {
+    deleteDescription = `"${deletingName}" silinecek. Bu paket henüz satın alınmadı. Bu işlem geri alınamaz.`;
+  } else {
+    deleteDescription = `"${deletingName}" silinecek. Satın alınmış paketler, müşterilerin seans haklarını korumak için silinemez; bu durumda paketi pasife alın. Bu işlem geri alınamaz.`;
+  }
+  if (blocked && deleting && !deleting.is_active) {
+    deleteDescription += " Paket zaten pasif.";
+  }
+
+  const handleDeactivate = () => {
+    if (!deleting) return;
+    deactivateMutation.mutate(
+      { id: deleting.id, payload: { is_active: false } },
+      {
+        onSuccess: () => {
+          toast.add({ title: "Paket pasife alındı", type: "success" });
+          setDeleting(null);
+        },
+        onError: (error) => {
+          toast.add({
+            title: "Paket pasife alınamadı",
+            description: getQueryErrorMessage(error),
+            type: "error",
+          });
+        },
+      }
+    );
+  };
 
   const handleDelete = () => {
     if (!deleting) return;
@@ -143,7 +199,7 @@ export function ServicePackagesManager() {
                 <TableHeader>
                   <TableRow>
                     <TableHead className="pl-4 w-14">Görsel</TableHead>
-                    <TableHead>Name</TableHead>
+                    <TableHead>Ad</TableHead>
                     <TableHead>Kategori</TableHead>
                     <TableHead>Slug</TableHead>
                     <TableHead>Fiyat</TableHead>
@@ -171,6 +227,7 @@ export function ServicePackagesManager() {
                       <TableCell className="text-muted-foreground">
                         {servicePackage.services.length} hizmet ·{" "}
                         {packageTotalQuantity(servicePackage)} kullanım
+                        {purchaseSummary(servicePackage)}
                       </TableCell>
                       <TableCell>
                         <StatusBadge active={servicePackage.is_active} />
@@ -225,6 +282,7 @@ export function ServicePackagesManager() {
                     <span>
                       {servicePackage.services.length} hizmet ·{" "}
                       {packageTotalQuantity(servicePackage)} kullanım
+                      {purchaseSummary(servicePackage)}
                     </span>
                   </div>
                   <div className="mt-3 flex items-center justify-end gap-2">
@@ -263,24 +321,41 @@ export function ServicePackagesManager() {
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>Paketi sil</AlertDialogTitle>
-            <AlertDialogDescription>
-              &quot;{deleting?.name ?? ""}&quot; silinecek. Bu işlem geri
-              alınamaz.
+            <AlertDialogDescription data-testid="package-delete-description">
+              {deleteDescription}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel className="h-10">Vazgeç</AlertDialogCancel>
-            <AlertDialogAction
-              className="h-10"
-              disabled={deleteMutation.isPending}
-              onClick={handleDelete}
-              variant="destructive"
-            >
-              {deleteMutation.isPending && (
-                <LoaderCircle className="size-4 animate-spin" />
-              )}
-              {deleteMutation.isPending ? "Siliniyor..." : "Sil"}
-            </AlertDialogAction>
+            {blocked ? (
+              deleting?.is_active ? (
+                <Button
+                  className="h-10"
+                  data-testid="package-deactivate"
+                  disabled={deactivateMutation.isPending}
+                  onClick={handleDeactivate}
+                >
+                  {deactivateMutation.isPending && (
+                    <LoaderCircle className="size-4 animate-spin" />
+                  )}
+                  {deactivateMutation.isPending
+                    ? "Pasife alınıyor..."
+                    : "Pasife Al"}
+                </Button>
+              ) : null
+            ) : (
+              <AlertDialogAction
+                className="h-10"
+                disabled={deleteMutation.isPending}
+                onClick={handleDelete}
+                variant="destructive"
+              >
+                {deleteMutation.isPending && (
+                  <LoaderCircle className="size-4 animate-spin" />
+                )}
+                {deleteMutation.isPending ? "Siliniyor..." : "Sil"}
+              </AlertDialogAction>
+            )}
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>

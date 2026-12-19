@@ -142,9 +142,10 @@ export function useCreateConsultantService() {
 
   return useMutation({
     mutationFn: (payload) => api.createConsultantService(token, payload),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: consultantServicesQueryKey });
-    },
+    // P05-B07: Promise döndürülür; TanStack mutasyonu yenileme bitene kadar
+    // "pending" kalır ve listeye dönüldüğünde eski değer görünmez.
+    onSuccess: () =>
+      queryClient.invalidateQueries({ queryKey: consultantServicesQueryKey }),
   });
 }
 
@@ -155,9 +156,10 @@ export function useUpdateConsultantService() {
   return useMutation({
     mutationFn: ({ id, payload }) =>
       api.updateConsultantService(token, id, payload),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: consultantServicesQueryKey });
-    },
+    // P05-B07: Promise döndürülür; TanStack mutasyonu yenileme bitene kadar
+    // "pending" kalır ve listeye dönüldüğünde eski değer görünmez.
+    onSuccess: () =>
+      queryClient.invalidateQueries({ queryKey: consultantServicesQueryKey }),
   });
 }
 
@@ -167,8 +169,9 @@ export function useDeleteConsultantService() {
 
   return useMutation({
     mutationFn: (id) => api.deleteConsultantService(token, id),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: consultantServicesQueryKey });
-    },
+    // P05-B07: Promise döndürülür; TanStack mutasyonu yenileme bitene kadar
+    // "pending" kalır ve listeye dönüldüğünde eski değer görünmez.
+    onSuccess: () =>
+      queryClient.invalidateQueries({ queryKey: consultantServicesQueryKey }),
   });
 }

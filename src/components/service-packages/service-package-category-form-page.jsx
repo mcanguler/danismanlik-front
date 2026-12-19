@@ -33,10 +33,10 @@ import { AdminFormPage } from "@/components/admin/admin-form-page";
 const LIST_PATH = "/dashboard/admin/paket-kategorileri";
 
 const categoryFormSchema = z.object({
-  name: z.string().min(1, "Name zorunludur"),
+  name: z.string().min(1, "Ad zorunludur"),
   slug: z
     .string()
-    .min(1, "Slug zorunludur")
+    .min(1, "Slug zorunludur. Ad girildiğinde otomatik oluşturulur.")
     .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, "Geçerli bir slug girin"),
   description: z.string(),
   image: z
@@ -236,7 +236,7 @@ function ServicePackageCategoryForm({ isEdit, category }) {
   return (
     <form className="flex flex-col gap-4" noValidate onSubmit={onSubmit}>
       <div className="flex flex-col gap-1.5">
-        <Label htmlFor="pkg-cat-name">Name</Label>
+        <Label htmlFor="pkg-cat-name">Ad</Label>
         <Input
           id="pkg-cat-name"
           type="text"

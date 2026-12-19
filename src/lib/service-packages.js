@@ -56,6 +56,11 @@ export function normalizeServicePackage(item) {
     seo_title: item.seo_title ?? "",
     seo_description: item.seo_description ?? "",
     price: item.price ?? null,
+    // Geçerlilik (gün): null/boş = süresiz.
+    validity_days:
+      item.validity_days === undefined || item.validity_days === null || item.validity_days === ""
+        ? null
+        : Number(item.validity_days),
     is_active: Boolean(item.is_active),
     sort_order: item.sort_order ?? 0,
     category: item.category ?? null,
@@ -149,6 +154,35 @@ export function packageTotalQuantity(servicePackage) {
   return services.reduce((sum, service) => sum + (service.quantity ?? 1), 0);
 }
 
+/** Seans başına fiyat (toplam fiyat / toplam kullanım); hesaplanamazsa null. */
+export function packageUnitPrice(servicePackage) {
+  const price = Number(servicePackage?.price);
+  const total = packageTotalQuantity(servicePackage);
+  if (!Number.isFinite(price) || price <= 0 || !total) return null;
+  return Math.round((price / total) * 100) / 100;
+}
+
+/** "Geçerlilik: 90 gün" / "Süresiz" metni. */
+export function packageValidityLabel(servicePackage) {
+  const days = Number(servicePackage?.validity_days);
+  return Number.isInteger(days) && days > 0 ? `${days} gün` : "Süresiz";
+}
+
+/** Paketin kalan toplam seans hakkı. */
+export function purchaseRemaining(purchase) {
+  if (!purchase) return 0;
+  if (purchase.remaining_quantity != null) return Number(purchase.remaining_quantity);
+  return (purchase.items ?? []).reduce(
+    (sum, item) => sum + Number(item.remaining_quantity ?? 0),
+    0
+  );
+}
+
+/** Aktif pakette son 1 seans hakkı kaldıysa true (düşük bakiye uyarısı). */
+export function purchaseIsLowBalance(purchase) {
+  return packageIsUsable(purchase) && purchaseRemaining(purchase) === 1;
+}
+
 export function packageIsUsable(purchase) {
   if (!purchase || purchase.status !== PURCHASE_STATUSES.ACTIVE) return false;
   if (!purchase.expiresAt) return true;
@@ -183,12 +217,27 @@ export function usePublicServicePackagesQuery(filters = {}, options = {}) {
   });
 }
 
+/**
+ * Sunucu tarafında (RSC / generateMetadata) kullanılabilir veri çekici.
+ * Paket yoksa veya pasifse (404) null döner; diğer hatalarda fırlatır.
+ */
+export async function fetchPublicServicePackage(slug) {
+  try {
+    return normalizePackageDetail(await api.publicServicePackage(slug));
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 404) return null;
+    throw error;
+  }
+}
+
 export function usePublicServicePackageQuery(slug, options = {}) {
   return useQuery({
     queryKey: [...servicePackagesQueryKey, "public", "detail", String(slug)],
     queryFn: async () =>
       normalizePackageDetail(await api.publicServicePackage(slug)),
     enabled: options.enabled !== false && Boolean(slug),
+    initialData: options.initialData ?? undefined,
+    staleTime: options.initialData ? 60 * 1000 : 0,
     retry: false,
   });
 }

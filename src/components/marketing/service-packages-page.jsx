@@ -8,6 +8,7 @@ import {
     BadgeCheck,
     CalendarCheck,
     ChevronRight,
+    Clock,
     CircleAlert,
     LoaderCircle,
     Package,
@@ -28,6 +29,8 @@ import {useAuth} from "@/lib/auth-hooks";
 import {useCreateOrder} from "@/lib/orders";
 import {
     packageTotalQuantity,
+    packageUnitPrice,
+    packageValidityLabel,
     usePublicServicePackageQuery,
     usePublicServicePackagesQuery,
 } from "@/lib/service-packages";
@@ -174,6 +177,7 @@ function ServiceChips({services}) {
 function PackageCard({servicePackage}) {
     const href = `/paketler/${servicePackage.slug || servicePackage.id}`;
     const price = formatPrice(servicePackage.price);
+    const unitPrice = formatPrice(packageUnitPrice(servicePackage));
     return (
         <div
             className="group flex flex-col bg-canvas-pure rounded-3xl border border-border-delicate shadow-sm hover:shadow-xl transition-all duration-300 overflow-hidden">
@@ -198,8 +202,22 @@ function PackageCard({servicePackage}) {
                 <ServiceChips services={servicePackage.services}/>
                 <div className="mt-auto pt-6 flex flex-wrap items-center justify-between gap-4">
                     {price ? (
-                        <div className="flex items-baseline gap-1">
+                        <div className="flex flex-col gap-0.5">
                             <span className="font-headline-md text-headline-md text-primary font-bold">{price}</span>
+                            {unitPrice && (
+                                <span
+                                    className="font-label-sm text-label-sm text-on-surface-variant"
+                                    data-testid="package-unit-price"
+                                >
+                                    Seans başına {unitPrice}
+                                </span>
+                            )}
+                            <span
+                                className="font-label-sm text-label-sm text-on-surface-variant"
+                                data-testid="package-validity"
+                            >
+                                Geçerlilik: {packageValidityLabel(servicePackage)}
+                            </span>
                         </div>
                     ) : (
                         <span/>
@@ -239,9 +257,24 @@ function PackageGroupSection({category, packages}) {
 
 export function ServicePackagesPage() {
     const query = usePublicServicePackagesQuery();
+    const [activeCategory, setActiveCategory] = useState("all");
+
+    const categories = useMemo(() => {
+        const map = new Map();
+        for (const servicePackage of query.data ?? []) {
+            if (servicePackage.category?.id != null && !map.has(servicePackage.category.id)) {
+                map.set(servicePackage.category.id, servicePackage.category);
+            }
+        }
+        return [...map.values()];
+    }, [query.data]);
 
     const groups = useMemo(() => {
-        const packages = query.data ?? [];
+        const packages = (query.data ?? []).filter(
+            (servicePackage) =>
+                activeCategory === "all" ||
+                String(servicePackage.category?.id) === String(activeCategory)
+        );
         const map = new Map();
         for (const servicePackage of packages) {
             const key = servicePackage.category?.id ?? "other";
@@ -255,7 +288,7 @@ export function ServicePackagesPage() {
             if (a.category) return -1;
             return 1;
         });
-    }, [query.data]);
+    }, [query.data, activeCategory]);
 
     const packages = query.data ?? [];
 
@@ -277,6 +310,34 @@ export function ServicePackagesPage() {
                     {/*  formatını seçin.*/}
                     {/*</p>*/}
                 </div>
+
+                {categories.length > 1 && (
+                    <div
+                        aria-label="Paket kategorileri"
+                        className="max-w-330 mx-auto px-4 sm:px-6 mb-10 flex flex-wrap justify-center gap-2"
+                        role="group"
+                    >
+                        {[{id: "all", name: "Tümü"}, ...categories].map((category) => {
+                            const selected = String(activeCategory) === String(category.id);
+                            return (
+                                <button
+                                    aria-pressed={selected}
+                                    className={cn(
+                                        "rounded-full border px-4 py-1.5 font-label-md text-label-md transition-colors",
+                                        selected
+                                            ? "border-primary-container bg-primary-container text-on-primary"
+                                            : "border-border-delicate bg-canvas-pure text-primary hover:bg-blush-surface"
+                                    )}
+                                    key={category.id}
+                                    onClick={() => setActiveCategory(category.id)}
+                                    type="button"
+                                >
+                                    {category.name}
+                                </button>
+                            );
+                        })}
+                    </div>
+                )}
 
                 {query.isPending && (
                     <div
@@ -318,6 +379,7 @@ function PurchasePanel({servicePackage}) {
     const [contractAccepted, setContractAccepted] = useState(false);
 
     const price = formatPrice(servicePackage.price);
+    const unitPrice = formatPrice(packageUnitPrice(servicePackage));
     const isCustomer = user?.role === ROLES.CUSTOMER;
 
     const handleBuyClick = () => {
@@ -381,6 +443,14 @@ function PurchasePanel({servicePackage}) {
                         <div className="font-headline-lg text-headline-lg text-primary font-bold mt-1">
                             {price}
                         </div>
+                        {unitPrice && (
+                            <div
+                                className="font-body-sm text-body-sm text-on-surface-variant mt-0.5"
+                                data-testid="package-unit-price"
+                            >
+                                Seans başına {unitPrice}
+                            </div>
+                        )}
                     </div>
                 )}
                 <div className="flex flex-col gap-2.5 font-body-sm text-body-sm text-on-surface-variant">
@@ -399,6 +469,12 @@ function PurchasePanel({servicePackage}) {
                     <span className="flex items-center gap-2">
             <ShieldCheck className="size-4 text-primary-container"/>
             Kullanım geçmişi paketinizden takip edilir
+          </span>
+                    <span className="flex items-center gap-2" data-testid="package-validity">
+            <Clock className="size-4 text-primary-container"/>
+                        {servicePackage.validity_days
+                            ? `Geçerlilik: satın alma tarihinden itibaren ${servicePackage.validity_days} gün`
+                            : "Geçerlilik: Süresiz"}
           </span>
                 </div>
                 <ContractAcceptance
@@ -424,11 +500,18 @@ function PurchasePanel({servicePackage}) {
                         "Satın Al"
                     )}
                 </Button>
-                {status === "unauthenticated" && (
+                {status === "unauthenticated" ? (
                     <p className="text-center text-xs text-muted-foreground">
                         Satın almak için müşteri hesabınızla giriş yapın.
                     </p>
-                )}
+                ) : !contractAccepted ? (
+                    <p
+                        className="text-center text-xs text-muted-foreground"
+                        data-testid="package-buy-hint"
+                    >
+                        Satın almak için sözleşmeyi onaylayın.
+                    </p>
+                ) : null}
             </div>
 
             <SiteConfirmModal
@@ -447,8 +530,9 @@ function PurchasePanel({servicePackage}) {
     );
 }
 
-export function ServicePackageDetailPage({slug}) {
-    const query = usePublicServicePackageQuery(slug);
+export function ServicePackageDetailPage({slug, initialPackage}) {
+    const query = usePublicServicePackageQuery(slug, {initialData: initialPackage});
+    const notFoundError = query.isError && query.error?.status === 404;
     const servicePackage = query.data;
     const price = formatPrice(servicePackage?.price);
     const totalQuantity = servicePackage ? packageTotalQuantity(servicePackage) : 0;
@@ -490,7 +574,7 @@ export function ServicePackageDetailPage({slug}) {
                     </div>
                 )}
 
-                {query.isError && (
+                {query.isError && !notFoundError && (
                     <div
                         className="flex flex-col items-center gap-3 rounded-3xl border border-border-delicate bg-canvas-pure px-4 py-16 text-center">
                         <CircleAlert className="size-7 text-destructive"/>
@@ -500,7 +584,7 @@ export function ServicePackageDetailPage({slug}) {
                     </div>
                 )}
 
-                {query.isSuccess && !servicePackage && (
+                {(notFoundError || (query.isSuccess && !servicePackage)) && (
                     <div
                         className="flex flex-col items-center gap-4 rounded-3xl border border-border-delicate bg-canvas-pure px-4 py-16 text-center">
                         <PackageOpen className="size-8 text-accent-gold"/>

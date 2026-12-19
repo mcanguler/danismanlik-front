@@ -3,7 +3,7 @@
 import { PasswordInput } from "@/components/ui/password-input";
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { Controller, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -11,7 +11,7 @@ import { LoaderCircle } from "lucide-react";
 import { PhoneInput } from "@/components/phone-input";
 import { KvkkModalLink } from "@/components/kvkk-modal";
 import { ApiError } from "@/lib/api";
-import { readRedirectParam, roleHomePath } from "@/lib/auth";
+import { roleHomePath, sanitizeRedirect } from "@/lib/auth";
 import {
   passwordSchema,
   passwordsMatchRefine,
@@ -89,7 +89,9 @@ export function RegisterForm() {
   const register = useRegister();
   const router = useRouter();
   const { user } = useAuth();
-  const [redirect] = useState(() => readRedirectParam());
+  // P06-B04: dönüş adresi useSearchParams ile okunur.
+  const searchParams = useSearchParams();
+  const redirect = sanitizeRedirect(searchParams.get("redirect"));
 
   const form = useForm({
     resolver: zodResolver(registerSchema),

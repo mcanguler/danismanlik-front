@@ -23,6 +23,7 @@ import { RequireRole } from "@/components/require-role";
 import { useAuth } from "@/lib/auth-hooks";
 import {
   packageIsUsable,
+  purchaseIsLowBalance,
   useMyServicePackagesQuery,
 } from "@/lib/service-packages";
 import { useAppointmentsQuery } from "@/lib/appointments";
@@ -147,6 +148,9 @@ function CustomerHome() {
   const addressesQuery = useMyAddressesQuery();
 
   const usablePackages = (packagesQuery.data ?? []).filter(packageIsUsable);
+  const lowBalancePackages = (packagesQuery.data ?? []).filter(
+    purchaseIsLowBalance
+  );
   const remainingSessions = usablePackages.reduce(
     (total, purchase) => total + (purchase.remainingQuantity ?? 0),
     0
@@ -157,6 +161,7 @@ function CustomerHome() {
     .filter(
       (item) =>
         item.status !== "CANCELLED" &&
+        item.status !== "COMPLETED" &&
         item.startAt &&
         new Date(item.startAt).getTime() > fetchedAt
     )
@@ -205,8 +210,34 @@ function CustomerHome() {
       </div>
 
       {/* Uyarılar */}
-      {(pendingOrders.length > 0 || missingBilling) && (
+      {(pendingOrders.length > 0 ||
+        missingBilling ||
+        lowBalancePackages.length > 0) && (
         <div className="mt-6 flex flex-col gap-3">
+          {lowBalancePackages.map((purchase) => (
+            <Link
+              className="flex items-center justify-between gap-3 rounded-2xl border border-amber-500/30 bg-amber-500/5 px-5 py-4 transition-colors hover:bg-amber-500/10"
+              data-testid="package-low-balance"
+              href={`/dashboard/customer/paketlerim/${purchase.id}`}
+              key={`low-${purchase.id}`}
+            >
+              <span className="flex items-center gap-3">
+                <Package className="size-5 shrink-0 text-amber-600" />
+                <span className="font-body-md text-body-md text-on-surface">
+                  {purchase.package?.name ? (
+                    <strong className="font-semibold">
+                      {purchase.package.name}:{" "}
+                    </strong>
+                  ) : null}
+                  Bu pakette son 1 seans hakkınız kaldı.
+                </span>
+              </span>
+              <span className="inline-flex shrink-0 items-center gap-1 font-label-md text-label-md font-semibold text-amber-700">
+                Paketlerim
+                <ChevronRight className="size-4" />
+              </span>
+            </Link>
+          ))}
           {pendingOrders.length > 0 && (
             <Link
               className="flex items-center justify-between gap-3 rounded-2xl border border-amber-500/30 bg-amber-500/5 px-5 py-4 transition-colors hover:bg-amber-500/10"

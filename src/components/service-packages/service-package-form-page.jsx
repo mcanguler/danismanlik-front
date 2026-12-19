@@ -37,10 +37,10 @@ const packageFormSchema = z.object({
     .number({ message: "Kategori seçin" })
     .int({ message: "Kategori seçin" })
     .min(1, "Kategori seçin"),
-  name: z.string().min(1, "Name zorunludur"),
+  name: z.string().trim().min(1, "Ad zorunludur"),
   slug: z
     .string()
-    .min(1, "Slug zorunludur")
+    .min(1, "Slug zorunludur. Ad girildiğinde otomatik oluşturulur.")
     .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, "Geçerli bir slug girin"),
   description: z.string(),
   image: z
@@ -55,9 +55,23 @@ const packageFormSchema = z.object({
     ),
   seo_title: z.string(),
   seo_description: z.string(),
-  price: z.coerce
-    .number({ message: "Geçerli bir fiyat girin" })
-    .min(0, "Fiyat 0 veya daha büyük olmalıdır"),
+  price: z
+    .string()
+    .trim()
+    .min(1, "Fiyat zorunludur")
+    .refine((value) => Number.isFinite(Number(value)), "Geçerli bir fiyat girin")
+    .refine((value) => Number(value) > 0, "Fiyat 0 TL'den büyük olmalıdır"),
+  validity_days: z
+    .string()
+    .trim()
+    .refine(
+      (value) => value === "" || (/^\d+$/.test(value) && Number(value) >= 1),
+      "Geçerlilik süresi en az 1 gün olmalıdır."
+    )
+    .refine(
+      (value) => value === "" || Number(value) <= 3650,
+      "Geçerlilik süresi en fazla 3650 gün olabilir."
+    ),
   is_active: z.boolean(),
   sort_order: z.coerce
     .number({ message: "Geçerli bir sıra numarası girin" })
@@ -77,10 +91,24 @@ function toFormValues(servicePackage) {
     image: null,
     seo_title: servicePackage?.seo_title ?? "",
     seo_description: servicePackage?.seo_description ?? "",
-    price: servicePackage?.price ?? "",
+    price:
+      servicePackage?.price == null ? "" : String(servicePackage.price),
+    validity_days:
+      servicePackage?.validity_days == null
+        ? ""
+        : String(servicePackage.validity_days),
     is_active: servicePackage ? Boolean(servicePackage.is_active) : true,
     sort_order: servicePackage?.sort_order ?? 0,
   };
+}
+
+// Geçerli kullanım adedi: 1 veya daha büyük tam sayı. Geçersizse null döner
+// (sessizce 1'e çevrilmez).
+function parseQuantity(value) {
+  const text = String(value ?? "").trim();
+  if (!/^\d+$/.test(text)) return null;
+  const quantity = Number(text);
+  return Number.isInteger(quantity) && quantity >= 1 ? quantity : null;
 }
 
 function getErrorMessage(error) {
@@ -166,8 +194,7 @@ function ServicePackageForm({ isEdit, servicePackage }) {
   const [serviceQuantities, setServiceQuantities] = useState(() => {
     const initial = {};
     for (const service of servicePackage?.services ?? []) {
-      const quantity = Number(service.quantity ?? 1);
-      initial[Number(service.id)] = Number.isFinite(quantity) && quantity > 0 ? quantity : 1;
+      initial[Number(service.id)] = String(service.quantity ?? 1);
     }
     return initial;
   });
@@ -177,9 +204,20 @@ function ServicePackageForm({ isEdit, servicePackage }) {
     defaultValues: toFormValues(servicePackage),
   });
   const [imageRemoved, setImageRemoved] = useState(false);
+  const [showServiceErrors, setShowServiceErrors] = useState(false);
 
   const fieldNames = Object.keys(packageFormSchema.shape);
   const selectedServiceIds = Object.keys(serviceQuantities).map(Number);
+  const invalidQuantityIds = selectedServiceIds.filter(
+    (serviceId) => parseQuantity(serviceQuantities[serviceId]) === null
+  );
+  const servicesError =
+    selectedServiceIds.length === 0
+      ? "En az bir hizmet seçin."
+      : invalidQuantityIds.length > 0
+        ? "Kullanım adedi en az 1 olmalıdır."
+        : null;
+  const visibleServicesError = showServiceErrors ? servicesError : null;
 
   const filteredServices = useMemo(() => {
     const services = servicesQuery.data ?? [];
@@ -218,7 +256,7 @@ function ServicePackageForm({ isEdit, servicePackage }) {
       if (Object.prototype.hasOwnProperty.call(next, serviceId)) {
         delete next[serviceId];
       } else {
-        next[serviceId] = 1;
+        next[serviceId] = "1";
       }
       return next;
     });
@@ -228,7 +266,14 @@ function ServicePackageForm({ isEdit, servicePackage }) {
     setServiceQuantities((current) => ({ ...current, [serviceId]: quantity }));
   };
 
-  const onSubmit = form.handleSubmit((values) => {
+  const onSubmit = (event) => {
+    setShowServiceErrors(true);
+    return form.handleSubmit(submitValues)(event);
+  };
+
+  const submitValues = (values) => {
+    // Hizmet/adet hatası varsa istek gönderilmez.
+    if (servicesError) return;
     const { image, ...rest } = values;
     const fields = {
       category_id: Number(rest.category_id),
@@ -237,6 +282,8 @@ function ServicePackageForm({ isEdit, servicePackage }) {
       seo_title: rest.seo_title ?? "",
       seo_description: rest.seo_description ?? "",
       price: Number(rest.price),
+      validity_days:
+        rest.validity_days === "" ? null : Number(rest.validity_days),
       is_active: rest.is_active,
       sort_order: Number(rest.sort_order),
     };
@@ -249,11 +296,13 @@ function ServicePackageForm({ isEdit, servicePackage }) {
     const appendServiceItems = (formData) => {
       selectedServiceIds.forEach((serviceId, index) => {
         formData.append(`service_ids[${index}]`, String(serviceId));
-        const parsed = Number.parseInt(serviceQuantities[serviceId], 10);
-        const quantity = Number.isFinite(parsed) && parsed > 0 ? parsed : 1;
+        const quantity = parseQuantity(serviceQuantities[serviceId]);
         formData.append(`service_quantities[${index}][service_id]`, String(serviceId));
         formData.append(`service_quantities[${index}][quantity]`, String(quantity));
       });
+      // Boş geçerlilik = süresiz; FormData'da null gönderilemediği için boş
+      // dize gönderilir (backend boş dizeyi null'a çevirir).
+      formData.append("validity_days", fields.validity_days ?? "");
     };
 
     if (isEdit) {
@@ -272,13 +321,10 @@ function ServicePackageForm({ isEdit, servicePackage }) {
           seo_title: rest.seo_title ? rest.seo_title : null,
           seo_description: rest.seo_description ? rest.seo_description : null,
           service_ids: selectedServiceIds,
-          service_quantities: selectedServiceIds.map((serviceId) => {
-            const parsed = Number.parseInt(serviceQuantities[serviceId], 10);
-            return {
-              service_id: serviceId,
-              quantity: Number.isFinite(parsed) && parsed > 0 ? parsed : 1,
-            };
-          }),
+          service_quantities: selectedServiceIds.map((serviceId) => ({
+            service_id: serviceId,
+            quantity: parseQuantity(serviceQuantities[serviceId]),
+          })),
         };
       }
       update.mutate(
@@ -304,7 +350,7 @@ function ServicePackageForm({ isEdit, servicePackage }) {
       },
       onError: handleError,
     });
-  });
+  };
 
   return (
     <form className="flex flex-col gap-4" noValidate onSubmit={onSubmit}>
@@ -344,7 +390,7 @@ function ServicePackageForm({ isEdit, servicePackage }) {
       </div>
 
       <div className="flex flex-col gap-1.5">
-        <Label htmlFor="pkg-name">Name</Label>
+        <Label htmlFor="pkg-name">Ad</Label>
         <Input
           id="pkg-name"
           type="text"
@@ -387,7 +433,7 @@ function ServicePackageForm({ isEdit, servicePackage }) {
           id="pkg-price"
           type="number"
           inputMode="decimal"
-          min="0"
+          min="0.01"
           step="0.01"
           placeholder="0.00"
           aria-invalid={Boolean(form.formState.errors.price)}
@@ -396,6 +442,31 @@ function ServicePackageForm({ isEdit, servicePackage }) {
         {form.formState.errors.price && (
           <p className="text-xs text-destructive">
             {form.formState.errors.price.message}
+          </p>
+        )}
+      </div>
+
+      <div className="flex flex-col gap-1.5">
+        <Label htmlFor="pkg-validity-days">Geçerlilik (gün)</Label>
+        <Input
+          id="pkg-validity-days"
+          type="number"
+          inputMode="numeric"
+          min="1"
+          max="3650"
+          step="1"
+          placeholder="Süresiz"
+          aria-describedby="pkg-validity-days-help"
+          aria-invalid={Boolean(form.formState.errors.validity_days)}
+          {...form.register("validity_days")}
+        />
+        <p className="text-xs text-muted-foreground" id="pkg-validity-days-help">
+          Boş bırakılırsa paket süresiz kullanılabilir. Süre, satın alma
+          tarihinden itibaren başlar.
+        </p>
+        {form.formState.errors.validity_days && (
+          <p className="text-xs text-destructive">
+            {form.formState.errors.validity_days.message}
           </p>
         )}
       </div>
@@ -479,6 +550,8 @@ function ServicePackageForm({ isEdit, servicePackage }) {
                     serviceQuantities,
                     serviceId
                   );
+                  const quantityInvalid =
+                    showServiceErrors && invalidQuantityIds.includes(serviceId);
                   return (
                     <div
                       className="flex items-center gap-2.5 rounded-lg px-2 py-1.5 hover:bg-muted/60"
@@ -497,9 +570,20 @@ function ServicePackageForm({ isEdit, servicePackage }) {
                       </label>
                       {isSelected && (
                         <div className="flex shrink-0 items-center gap-1.5">
+                          <label
+                            className="text-xs text-muted-foreground"
+                            htmlFor={`pkg-service-quantity-${serviceId}`}
+                          >
+                            Kullanım
+                          </label>
                           <Input
+                            aria-describedby={
+                              quantityInvalid ? "pkg-services-error" : undefined
+                            }
+                            aria-invalid={quantityInvalid}
                             aria-label={`${service.name} kullanım adedi`}
                             className="h-8 w-16 text-right"
+                            id={`pkg-service-quantity-${serviceId}`}
                             min="1"
                             onChange={(event) =>
                               setServiceQuantity(
@@ -525,18 +609,26 @@ function ServicePackageForm({ isEdit, servicePackage }) {
               {selectedServiceIds.length} hizmet seçildi · Toplam{" "}
               {selectedServiceIds.reduce(
                 (sum, serviceId) =>
-                  sum +
-                  (Number.parseInt(serviceQuantities[serviceId], 10) || 1),
+                  sum + (parseQuantity(serviceQuantities[serviceId]) ?? 0),
                 0
               )}{" "}
               kullanım
             </p>
           </div>
         )}
+        {visibleServicesError && (
+          <p
+            className="text-xs text-destructive"
+            id="pkg-services-error"
+            role="alert"
+          >
+            {visibleServicesError}
+          </p>
+        )}
       </div>
 
       <div className="flex flex-col gap-1.5">
-        <Label htmlFor="pkg-seo-title">SEO Title</Label>
+        <Label htmlFor="pkg-seo-title">SEO Başlığı</Label>
         <Input
           id="pkg-seo-title"
           type="text"
@@ -546,7 +638,7 @@ function ServicePackageForm({ isEdit, servicePackage }) {
       </div>
 
       <div className="flex flex-col gap-1.5">
-        <Label htmlFor="pkg-seo-description">SEO Description</Label>
+        <Label htmlFor="pkg-seo-description">SEO Açıklaması</Label>
         <Textarea
           id="pkg-seo-description"
           rows={2}

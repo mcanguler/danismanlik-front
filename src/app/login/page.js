@@ -1,19 +1,31 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
+import { Suspense, useEffect } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import { LoginForm } from "@/components/auth/login-form";
 import { SiteFooter } from "@/components/marketing/site-footer";
 import { SiteHeader } from "@/components/marketing/site-header";
 import { FullPageSpinner } from "@/components/require-auth";
 import { marketingNavLinks } from "@/lib/marketing-nav";
-import { readRedirectParam, roleHomePath } from "@/lib/auth";
+import { roleHomePath, sanitizeRedirect } from "@/lib/auth";
 import { useAuth } from "@/lib/auth-hooks";
 
+// P06-B04: `?redirect=` istemci gezinmesinde de doğru okunsun diye
+// useSearchParams kullanılır (window.location ilk render'da eski adresi
+// gösterebiliyordu). useSearchParams için Suspense sınırı gerekir.
 export default function LoginPage() {
+  return (
+    <Suspense fallback={<FullPageSpinner />}>
+      <LoginPageContent />
+    </Suspense>
+  );
+}
+
+function LoginPageContent() {
   const { status, user } = useAuth();
   const router = useRouter();
-  const [redirect] = useState(() => readRedirectParam());
+  const searchParams = useSearchParams();
+  const redirect = sanitizeRedirect(searchParams.get("redirect"));
 
   useEffect(() => {
     if (status === "authenticated") {

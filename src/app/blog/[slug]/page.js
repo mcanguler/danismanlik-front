@@ -1,8 +1,8 @@
 import { notFound } from "next/navigation";
+import { getSeoSettings } from "@/lib/seo";
 import { BlogDetailContent } from "@/components/marketing/blog-detail-page";
 import { api } from "@/lib/api";
 
-const SITE_TITLE = "Sümeyra Aydın Akademi & Danışmanlık";
 
 async function getPost(slug) {
   try {
@@ -36,6 +36,7 @@ function stripHtml(html) {
 }
 
 export async function generateMetadata({ params }) {
+  const SITE_TITLE = (await getSeoSettings()).siteTitle;
   const { slug } = await params;
   const post = await getPost(slug);
 

@@ -1,8 +1,8 @@
 import { notFound } from "next/navigation";
+import { getSeoSettings } from "@/lib/seo";
 import { PublicPageView } from "@/components/marketing/public-page-view";
 import { fetchPublicPage } from "@/lib/pages";
 
-const SITE_TITLE = "Sümeyra Aydın Akademi & Danışmanlık";
 
 function stripHtml(html) {
   return String(html ?? "")
@@ -20,6 +20,7 @@ async function loadPage(slug) {
 }
 
 export async function generateMetadata({ params }) {
+  const SITE_TITLE = (await getSeoSettings()).siteTitle;
   const { slug } = await params;
   const page = await loadPage(slug);
 

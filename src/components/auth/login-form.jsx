@@ -3,7 +3,7 @@
 import { PasswordInput } from "@/components/ui/password-input";
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useMutation } from "@tanstack/react-query";
 import { Controller, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -16,7 +16,7 @@ import {
 } from "lucide-react";
 import { toast } from "@/components/ui/toast";
 import { api, ApiError } from "@/lib/api";
-import { roleHomePath, readRedirectParam } from "@/lib/auth";
+import { roleHomePath, sanitizeRedirect } from "@/lib/auth";
 import { useAuth, useLogin } from "@/lib/auth-hooks";
 import { PhoneInput, formatPhoneDisplay } from "@/components/phone-input";
 import {
@@ -94,13 +94,12 @@ export function LoginForm() {
   const login = useLogin();
   const router = useRouter();
   const { user } = useAuth();
-  const [redirect] = useState(() => readRedirectParam());
+  // P06-B04: window.location yerine useSearchParams (istemci gezinmesinde
+  // ilk render eski adresi okuyordu ve dönüş adresi kayboluyordu).
+  const searchParams = useSearchParams();
+  const redirect = sanitizeRedirect(searchParams.get("redirect"));
   // Kayıt ekranındaki "Şifremi unuttum" linki ?view=forgot&phone=... ile gelir
-  const [initialParams] = useState(() =>
-    typeof window === "undefined"
-      ? new URLSearchParams()
-      : new URLSearchParams(window.location.search)
-  );
+  const [initialParams] = useState(() => new URLSearchParams(searchParams.toString()));
   const [view, setView] = useState(() =>
     initialParams.get("view") === "forgot" ? "forgot" : "login"
   );

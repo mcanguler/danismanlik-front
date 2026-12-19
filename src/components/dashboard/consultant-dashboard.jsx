@@ -1,7 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import { CalendarDays, CalendarClock, CircleAlert, Clock, LoaderCircle } from "lucide-react";
+import {
+  CalendarDays,
+  CalendarClock,
+  CircleAlert,
+  Clock,
+  CreditCard,
+  LoaderCircle,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -13,9 +20,11 @@ import {
 import { cn } from "@/lib/utils";
 import {
   APPOINTMENT_STATUS_BADGE_CLASSES,
-  APPOINTMENT_STATUS_LABELS,
   APPOINTMENT_STATUSES,
+  appointmentStatusLabel,
+  awaitingPayment,
   formatDateLabel,
+  needsApproval,
   formatTimeLabel,
   useAppointmentsQuery,
 } from "@/lib/appointments";
@@ -31,15 +40,16 @@ function byStartAt(a, b) {
   return new Date(a.startAt).getTime() - new Date(b.startAt).getTime();
 }
 
-function StatusBadge({ status }) {
+function StatusBadge({ appointment }) {
   return (
     <span
       className={cn(
         "inline-flex shrink-0 items-center rounded-full px-2.5 py-0.5 text-xs font-medium",
-        APPOINTMENT_STATUS_BADGE_CLASSES[status] ?? "bg-muted text-muted-foreground"
+        APPOINTMENT_STATUS_BADGE_CLASSES[appointment.status] ??
+          "bg-muted text-muted-foreground"
       )}
     >
-      {APPOINTMENT_STATUS_LABELS[status] ?? status}
+      {appointmentStatusLabel(appointment)}
     </span>
   );
 }
@@ -85,7 +95,7 @@ function AppointmentList({ appointments, emptyText }) {
                 {formatTimeLabel(appointment.startAt)}
               </p>
             </div>
-            <StatusBadge status={appointment.status} />
+            <StatusBadge appointment={appointment} />
           </Link>
         </li>
       ))}
@@ -134,14 +144,14 @@ export function ConsultantDashboard() {
   const tomorrowAppointments = active
     .filter((appointment) => localDateKey(appointment.startAt) === tomorrowKey)
     .sort(byStartAt);
-  const pendingRequests = active
-    .filter((appointment) => appointment.status === APPOINTMENT_STATUSES.PENDING)
-    .sort(byStartAt);
+  // P06-B10: Ödemesi beklenen randevular danışman onayı beklemez; ayrı sayılır.
+  const pendingRequests = active.filter(needsApproval).sort(byStartAt);
+  const awaitingPaymentCount = active.filter(awaitingPayment).length;
   const upcoming = [...todayAppointments, ...tomorrowAppointments].sort(byStartAt);
 
   return (
     <div className="flex flex-col gap-5">
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <SummaryCard
           icon={CalendarDays}
           label="Bugünkü Randevular"
@@ -156,6 +166,11 @@ export function ConsultantDashboard() {
           icon={Clock}
           label="Onay Bekleyen"
           value={pendingRequests.length}
+        />
+        <SummaryCard
+          icon={CreditCard}
+          label="Ödeme Bekleyen"
+          value={awaitingPaymentCount}
         />
       </div>
 

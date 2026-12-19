@@ -28,15 +28,48 @@ function findActiveHref(pathname, items) {
   return best;
 }
 
-function NavLink({ item, active, onNavigate, variant = "default", compact = false }) {
+function badgeCountOf(item, badges) {
+  if (!item.badge || !badges) return 0;
+  const count = Number(badges[item.badge] ?? 0);
+  return Number.isFinite(count) && count > 0 ? count : 0;
+}
+
+function badgeText(count) {
+  return count > 99 ? "99+" : String(count);
+}
+
+// P05-B08: "Randevular, onay bekleyen 3 randevu"
+function badgeAriaLabel(item, count) {
+  return count > 0 ? `${item.label}, onay bekleyen ${count} randevu` : undefined;
+}
+
+function NavBadge({ count, className }) {
+  if (count <= 0) return null;
+  return (
+    <span
+      aria-hidden="true"
+      className={cn(
+        "inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-destructive px-1.5 text-[11px] font-semibold leading-none text-white",
+        className
+      )}
+      data-testid="menu-rozet"
+    >
+      {badgeText(count)}
+    </span>
+  );
+}
+
+function NavLink({ item, active, onNavigate, variant = "default", compact = false, badges }) {
   const isPortal = variant === "portal";
   const Icon = item.icon;
+  const badgeCount = badgeCountOf(item, badges);
 
   return (
     <Link
       href={item.href}
       onClick={onNavigate}
       aria-current={active ? "page" : undefined}
+      aria-label={badgeAriaLabel(item, badgeCount)}
       title={item.label}
       className={cn(
         "flex items-center transition-colors",
@@ -56,11 +89,12 @@ function NavLink({ item, active, onNavigate, variant = "default", compact = fals
     >
       <Icon className={cn("shrink-0", compact ? "size-3.5" : isPortal ? "size-5" : "size-4")} />
       <span className="truncate">{item.label}</span>
+      <NavBadge className="ml-auto" count={badgeCount} />
     </Link>
   );
 }
 
-function NavGroup({ item, onNavigate, pathname, activeHref }) {
+function NavGroup({ item, onNavigate, pathname, activeHref, badges }) {
   const activeInGroup = item.children.some((child) => child.href === activeHref);
   const [toggle, setToggle] = useState({ path: pathname, open: null });
   const open = toggle.path === pathname ? (toggle.open ?? activeInGroup) : activeInGroup;
@@ -94,6 +128,7 @@ function NavGroup({ item, onNavigate, pathname, activeHref }) {
             <NavLink
               compact
               active={child.href === activeHref}
+              badges={badges}
               item={child}
               key={child.href}
               onNavigate={onNavigate}
@@ -105,7 +140,7 @@ function NavGroup({ item, onNavigate, pathname, activeHref }) {
   );
 }
 
-export function NavList({ items, onNavigate, variant = "default" }) {
+export function NavList({ items, onNavigate, variant = "default", badges }) {
   const pathname = usePathname();
   const isPortal = variant === "portal";
   const activeHref = findActiveHref(pathname, items);
@@ -116,6 +151,7 @@ export function NavList({ items, onNavigate, variant = "default" }) {
         item.children ? (
           <NavGroup
             activeHref={activeHref}
+            badges={badges}
             item={item}
             key={item.label}
             onNavigate={onNavigate}
@@ -124,6 +160,7 @@ export function NavList({ items, onNavigate, variant = "default" }) {
         ) : (
           <NavLink
             active={item.href === activeHref}
+            badges={badges}
             item={item}
             key={item.href}
             onNavigate={onNavigate}
@@ -135,7 +172,7 @@ export function NavList({ items, onNavigate, variant = "default" }) {
   );
 }
 
-export function BottomNav({ items, allItems, variant = "default" }) {
+export function BottomNav({ items, allItems, variant = "default", badges }) {
   const pathname = usePathname();
   const isPortal = variant === "portal";
   // Aktif öğe tüm menüye göre bulunur: alt barda olmayan bir sayfadayken
@@ -155,12 +192,13 @@ export function BottomNav({ items, allItems, variant = "default" }) {
         {items.map((item) => {
           const Icon = item.icon;
           const active = item.href === activeHref;
+          const badgeCount = badgeCountOf(item, badges);
           return (
             <Link
               key={item.href}
               href={item.href}
               aria-current={active ? "page" : undefined}
-              aria-label={item.label}
+              aria-label={badgeAriaLabel(item, badgeCount) ?? item.label}
               title={item.label}
               className={cn(
                 "flex min-w-0 flex-1 flex-col items-center justify-center gap-1 text-[11px] font-medium transition-colors",
@@ -173,7 +211,13 @@ export function BottomNav({ items, allItems, variant = "default" }) {
                     : "text-muted-foreground"
               )}
             >
-              <Icon className="size-5 shrink-0" />
+              <span className="relative">
+                <Icon className="size-5 shrink-0" />
+                <NavBadge
+                  className="absolute -right-3 -top-2 h-4 min-w-4 px-1 text-[10px]"
+                  count={badgeCount}
+                />
+              </span>
               <span className="max-w-full truncate px-1" aria-hidden="true">
                 {item.shortLabel ?? item.label}
               </span>

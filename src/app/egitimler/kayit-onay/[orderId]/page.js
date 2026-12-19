@@ -1,8 +1,9 @@
 import { EnrollmentConfirmation } from "@/components/education/enrollment-confirmation";
+import { buildMetadata } from "@/lib/seo";
 
-export const metadata = {
-  title: "Kayıt Onayı | Sümeyra Aydın Akademi & Danışmanlık",
-};
+export async function generateMetadata() {
+  return buildMetadata({ title: "Kayıt Onayı" });
+}
 
 export default async function EducationEnrollmentConfirmationRoute({
   params,
