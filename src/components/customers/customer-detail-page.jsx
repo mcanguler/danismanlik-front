@@ -1,10 +1,11 @@
 /* eslint-disable @next/next/no-img-element */
 "use client";
 
-import { useState } from "react";
+import { useId, useState } from "react";
 import Link from "next/link";
 import {
   CalendarDays,
+  CalendarPlus,
   ChevronRight,
   CircleAlert,
   CreditCard,
@@ -16,6 +17,7 @@ import {
   Pencil,
   Phone as PhoneIcon,
   ShoppingBag,
+  ShoppingCart,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
@@ -45,7 +47,17 @@ import {
   PAYMENT_STATUS_BADGE_CLASSES,
   PAYMENT_STATUS_LABELS,
 } from "@/lib/orders";
+import {
+  COURSE_ACCESS_SOURCE_LABELS,
+} from "@/lib/courses";
+import {
+  PURCHASE_STATUS_BADGE_CLASSES,
+  PURCHASE_STATUS_LABELS,
+} from "@/lib/service-packages";
 import { cn } from "@/lib/utils";
+
+// P11-B10: uzun listeler parça parça gösterilir.
+const PAGE_SIZE = 10;
 
 const LIST_PATH = "/dashboard/admin/musteriler";
 
@@ -92,6 +104,99 @@ function StatCard({ icon: Icon, label, value }) {
       </div>
       <p className="mt-2 text-2xl font-semibold tracking-tight">{value}</p>
     </div>
+  );
+}
+
+/** P11-B10: ilk PAGE_SIZE öğe, kalanı "Daha fazla göster" ile. */
+function ShowMore({ items, render, className = "flex flex-col gap-3" }) {
+  const [limit, setLimit] = useState(PAGE_SIZE);
+  const visible = items.slice(0, limit);
+  const rest = items.length - visible.length;
+  return (
+    <>
+      <div className={className}>{visible.map(render)}</div>
+      {rest > 0 && (
+        <div className="mt-3 flex justify-center">
+          <Button
+            onClick={() => setLimit((current) => current + PAGE_SIZE)}
+            size="sm"
+            type="button"
+            variant="outline"
+          >
+            Daha fazla göster ({rest} kaldı)
+          </Button>
+        </div>
+      )}
+    </>
+  );
+}
+
+/** P11-B10: detay bölümleri sekmeli; uzun tek sayfa yerine. */
+function DetailTabs({ tabs }) {
+  const baseId = useId();
+  const [active, setActive] = useState(tabs[0]?.key);
+  const current = tabs.find((tab) => tab.key === active) ?? tabs[0];
+
+  const onKeyDown = (event) => {
+    const index = tabs.findIndex((tab) => tab.key === current.key);
+    let next = null;
+    if (event.key === "ArrowRight") next = tabs[(index + 1) % tabs.length];
+    if (event.key === "ArrowLeft") next = tabs[(index - 1 + tabs.length) % tabs.length];
+    if (event.key === "Home") next = tabs[0];
+    if (event.key === "End") next = tabs[tabs.length - 1];
+    if (!next) return;
+    event.preventDefault();
+    setActive(next.key);
+    document.getElementById(`${baseId}-tab-${next.key}`)?.focus();
+  };
+
+  return (
+    <Card>
+      <div
+        aria-label="Müşteri kayıtları"
+        className="flex gap-1 overflow-x-auto border-b px-2 pt-2 [scrollbar-width:none]"
+        onKeyDown={onKeyDown}
+        role="tablist"
+      >
+        {tabs.map((tab) => {
+          const selected = tab.key === current.key;
+          const Icon = tab.icon;
+          return (
+            <button
+              aria-controls={`${baseId}-panel-${tab.key}`}
+              aria-selected={selected}
+              className={cn(
+                "-mb-px inline-flex shrink-0 items-center gap-1.5 border-b-2 px-3 py-2.5 text-sm font-medium transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
+                selected
+                  ? "border-primary text-foreground"
+                  : "border-transparent text-muted-foreground hover:text-foreground"
+              )}
+              id={`${baseId}-tab-${tab.key}`}
+              key={tab.key}
+              onClick={() => setActive(tab.key)}
+              role="tab"
+              tabIndex={selected ? 0 : -1}
+              type="button"
+            >
+              <Icon className="size-4" />
+              {tab.label}
+              <span className="rounded-full bg-muted px-1.5 text-xs tabular-nums text-muted-foreground">
+                {tab.count}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+      <CardContent
+        aria-labelledby={`${baseId}-tab-${current.key}`}
+        className="pt-4"
+        id={`${baseId}-panel-${current.key}`}
+        role="tabpanel"
+        tabIndex={0}
+      >
+        {current.content}
+      </CardContent>
+    </Card>
   );
 }
 
@@ -205,12 +310,15 @@ function AppointmentRow({ appointment }) {
 function AppointmentGroup({ title, items }) {
   return (
     <div>
-      <p className="mb-2 text-sm font-medium text-muted-foreground">{title}</p>
-      <div className="flex flex-col gap-3">
-        {items.map((item, index) => (
+      <p className="mb-2 text-sm font-medium text-muted-foreground">
+        {title} ({items.length})
+      </p>
+      <ShowMore
+        items={items}
+        render={(item, index) => (
           <AppointmentRow key={item.id ?? index} appointment={item} />
-        ))}
-      </div>
+        )}
+      />
     </div>
   );
 }
@@ -336,6 +444,12 @@ function mapServicePackage(raw) {
   return {
     id: raw.id ?? pkg.id,
     name: pkg.name ?? raw.name ?? raw.title ?? "Paket",
+    // P11-B06: aynı paketin iki satın alımını ayırt eden alanlar.
+    orderId: raw.order_id ?? null,
+    orderNo: raw.order_no ?? null,
+    purchasedAt: raw.purchased_at ?? null,
+    expiresAt: raw.expires_at ?? null,
+    status: raw.status ?? null,
     items: rawItems
       .map((item) => {
         if (!item || typeof item !== "object") return null;
@@ -353,9 +467,40 @@ function mapServicePackage(raw) {
 }
 
 function ServicePackageCard({ pkg }) {
+  const purchasedAt = formatDateTimeTr(pkg.purchasedAt);
+  const expiresAt = formatDateTimeTr(pkg.expiresAt);
+
   return (
     <div className="rounded-xl border p-4">
-      <p className="truncate text-sm font-medium">{pkg.name}</p>
+      <div className="flex items-start justify-between gap-2">
+        <p className="min-w-0 truncate text-sm font-medium">{pkg.name}</p>
+        {pkg.status && (
+          <span
+            className={cn(
+              "inline-flex shrink-0 items-center rounded-full px-2.5 py-0.5 text-xs font-medium",
+              PURCHASE_STATUS_BADGE_CLASSES[pkg.status] ?? "bg-muted text-muted-foreground"
+            )}
+          >
+            {PURCHASE_STATUS_LABELS[pkg.status] ?? pkg.status}
+          </span>
+        )}
+      </div>
+      <div className="mt-1 flex flex-col gap-0.5 text-xs text-muted-foreground">
+        <p>
+          {pkg.orderId ? (
+            <Link
+              className="font-mono underline-offset-2 hover:text-foreground hover:underline"
+              href={`/dashboard/admin/siparisler/${pkg.orderId}`}
+            >
+              {pkg.orderNo ?? `Sipariş #${pkg.orderId}`}
+            </Link>
+          ) : (
+            "Siparişsiz (elle tanımlandı)"
+          )}
+        </p>
+        {purchasedAt && <p>Alım: {purchasedAt}</p>}
+        {expiresAt && <p>Son kullanma: {expiresAt}</p>}
+      </div>
       {pkg.items.length > 0 && (
         <div className="mt-2 flex flex-col gap-1 text-xs text-muted-foreground">
           {pkg.items.map((item, index) => (
@@ -378,11 +523,21 @@ function ServicePackageCard({ pkg }) {
 function mapCourse(raw) {
   if (!raw || typeof raw !== "object") return null;
   const pivot = raw.pivot && typeof raw.pivot === "object" ? raw.pivot : {};
+  // P11-B05: API erişim satırı döndürür; kurs bilgisi iç içe `course` altında.
+  const course = raw.course && typeof raw.course === "object" ? raw.course : raw;
+  const sources = Array.isArray(raw.sources)
+    ? raw.sources
+    : raw.source
+      ? [raw.source]
+      : [];
   return {
     id: raw.id,
-    title: raw.title ?? raw.name ?? "Eğitim",
-    image: raw.image ?? raw.thumbnail ?? null,
-    createdAt: raw.created_at ?? pivot.created_at ?? null,
+    courseId: course.id ?? raw.course_id ?? null,
+    title: course.title ?? course.name ?? `Eğitim #${raw.course_id ?? raw.id ?? "?"}`,
+    image: course.image ?? course.thumbnail ?? null,
+    createdAt: raw.purchased_at ?? raw.created_at ?? pivot.created_at ?? null,
+    expiresAt: raw.expires_at ?? null,
+    sources,
   };
 }
 
@@ -403,12 +558,29 @@ function CourseRow({ course }) {
         </div>
       )}
       <div className="min-w-0">
-        <p className="truncate text-sm font-medium">{course.title}</p>
-        {accessDate && (
-          <p className="mt-0.5 text-xs text-muted-foreground">
-            Erişim: {accessDate}
-          </p>
+        {course.courseId ? (
+          <Link
+            className="block truncate text-sm font-medium hover:underline"
+            href={`/dashboard/admin/kurslar/${course.courseId}`}
+          >
+            {course.title}
+          </Link>
+        ) : (
+          <p className="truncate text-sm font-medium">{course.title}</p>
         )}
+        <p className="mt-0.5 text-xs text-muted-foreground">
+          {[
+            course.sources
+              .map((source) => COURSE_ACCESS_SOURCE_LABELS[source] ?? source)
+              .join(" + "),
+            accessDate ? `Erişim: ${accessDate}` : null,
+            course.expiresAt
+              ? `Bitiş: ${formatDateTimeTr(course.expiresAt)}`
+              : "Süresiz",
+          ]
+            .filter(Boolean)
+            .join(" · ")}
+        </p>
       </div>
     </div>
   );
@@ -570,6 +742,22 @@ export function CustomerDetailPage({ id }) {
             </label>
             <Button
               className="h-10"
+              render={<Link href={`/dashboard/admin/siparisler/yeni?customer=${id}`} />}
+              variant="outline"
+            >
+              <ShoppingCart className="size-4" />
+              Sipariş Oluştur
+            </Button>
+            <Button
+              className="h-10"
+              render={<Link href="/appointments/yeni" />}
+              variant="outline"
+            >
+              <CalendarPlus className="size-4" />
+              Randevu Oluştur
+            </Button>
+            <Button
+              className="h-10"
               render={<Link href={`${LIST_PATH}/${id}/duzenle`} />}
               variant="outline"
             >
@@ -628,99 +816,104 @@ export function CustomerDetailPage({ id }) {
           ))}
         </div>
 
-        <Card>
-          <CardHeader>
-            <CardTitle>Randevular</CardTitle>
-          </CardHeader>
-          <CardContent>
-            {sortedAppointments.length === 0 ? (
-              <EmptySection>Randevu bulunmuyor</EmptySection>
-            ) : (
-              <div className="flex flex-col gap-5">
-                {upcomingAppointments.length > 0 && (
-                  <AppointmentGroup
-                    title="Gelecek Randevular"
-                    items={upcomingAppointments}
+        <DetailTabs
+          tabs={[
+            {
+              key: "appointments",
+              label: "Randevular",
+              icon: CalendarDays,
+              count: sortedAppointments.length,
+              content:
+                sortedAppointments.length === 0 ? (
+                  <EmptySection>Randevu bulunmuyor</EmptySection>
+                ) : (
+                  <div className="flex flex-col gap-5">
+                    {upcomingAppointments.length > 0 && (
+                      <AppointmentGroup
+                        title="Gelecek Randevular"
+                        items={upcomingAppointments}
+                      />
+                    )}
+                    {pastAppointments.length > 0 && (
+                      <AppointmentGroup
+                        title="Geçmiş Randevular"
+                        items={pastAppointments}
+                      />
+                    )}
+                  </div>
+                ),
+            },
+            {
+              key: "orders",
+              label: "Siparişler",
+              icon: ShoppingBag,
+              count: orders.length,
+              content:
+                orders.length === 0 ? (
+                  <EmptySection>Sipariş bulunmuyor</EmptySection>
+                ) : (
+                  <ShowMore
+                    items={orders}
+                    render={(order, index) => (
+                      <OrderRow key={order.id ?? index} order={order} />
+                    )}
                   />
-                )}
-                {pastAppointments.length > 0 && (
-                  <AppointmentGroup
-                    title="Geçmiş Randevular"
-                    items={pastAppointments}
+                ),
+            },
+            {
+              key: "payments",
+              label: "Ödemeler",
+              icon: CreditCard,
+              count: payments.length,
+              content:
+                payments.length === 0 ? (
+                  <EmptySection>Ödeme bulunmuyor</EmptySection>
+                ) : (
+                  <ShowMore
+                    items={payments}
+                    render={(payment, index) => (
+                      <PaymentRow key={payment.id ?? index} payment={payment} />
+                    )}
                   />
-                )}
-              </div>
-            )}
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader>
-            <CardTitle>Siparişler</CardTitle>
-          </CardHeader>
-          <CardContent>
-            {orders.length === 0 ? (
-              <EmptySection>Sipariş bulunmuyor</EmptySection>
-            ) : (
-              <div className="flex flex-col gap-3">
-                {orders.map((order, index) => (
-                  <OrderRow key={order.id ?? index} order={order} />
-                ))}
-              </div>
-            )}
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader>
-            <CardTitle>Ödemeler</CardTitle>
-          </CardHeader>
-          <CardContent>
-            {payments.length === 0 ? (
-              <EmptySection>Ödeme bulunmuyor</EmptySection>
-            ) : (
-              <div className="flex flex-col gap-3">
-                {payments.map((payment, index) => (
-                  <PaymentRow key={payment.id ?? index} payment={payment} />
-                ))}
-              </div>
-            )}
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader>
-            <CardTitle>Hizmet Paketleri</CardTitle>
-          </CardHeader>
-          <CardContent>
-            {servicePackages.length === 0 ? (
-              <EmptySection>Hizmet paketi bulunmuyor</EmptySection>
-            ) : (
-              <div className="grid gap-3 sm:grid-cols-2">
-                {servicePackages.map((pkg, index) => (
-                  <ServicePackageCard key={pkg.id ?? index} pkg={pkg} />
-                ))}
-              </div>
-            )}
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader>
-            <CardTitle>Eğitimler</CardTitle>
-          </CardHeader>
-          <CardContent>
-            {courses.length === 0 ? (
-              <EmptySection>Eğitim bulunmuyor</EmptySection>
-            ) : (
-              <div className="flex flex-col gap-3">
-                {courses.map((course, index) => (
-                  <CourseRow key={course.id ?? index} course={course} />
-                ))}
-              </div>
-            )}
-          </CardContent>
-        </Card>
+                ),
+            },
+            {
+              key: "packages",
+              label: "Hizmet Paketleri",
+              icon: Package,
+              count: servicePackages.length,
+              content:
+                servicePackages.length === 0 ? (
+                  <EmptySection>Hizmet paketi bulunmuyor</EmptySection>
+                ) : (
+                  <ShowMore
+                    className="grid gap-3 sm:grid-cols-2"
+                    items={servicePackages}
+                    render={(pkg, index) => (
+                      <ServicePackageCard key={pkg.id ?? index} pkg={pkg} />
+                    )}
+                  />
+                ),
+            },
+            {
+              key: "courses",
+              label: "Eğitimler",
+              icon: GraduationCap,
+              count: courses.length,
+              content:
+                courses.length === 0 ? (
+                  <EmptySection>Eğitim bulunmuyor</EmptySection>
+                ) : (
+                  <ShowMore
+                    items={courses}
+                    render={(course, index) => (
+                      <CourseRow key={course.id ?? index} course={course} />
+                    )}
+                  />
+                ),
+            },
+          ]}
+        />
       </div>
     </div>
   );

@@ -1,12 +1,12 @@
 "use client";
 
+import { useState } from "react";
 import { useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation } from "@tanstack/react-query";
 import { z } from "zod";
-import { KeyRound, LoaderCircle } from "lucide-react";
+import { CircleCheck, KeyRound, LoaderCircle } from "lucide-react";
 import { PasswordInput } from "@/components/ui/password-input";
-import { toast } from "@/components/ui/toast";
 import { api, ApiError } from "@/lib/api";
 import { useAuthStore } from "@/lib/auth";
 import {
@@ -58,17 +58,23 @@ export function ChangePasswordCard({
       api.updatePassword(useAuthStore.getState().token, payload),
   });
 
+  // P11-B11: başarıdan sonra form yeniden kurulur (alanlar görsel olarak da
+  // boşalır) ve onay, düğmeyi örten bildirim yerine formun içinde gösterilir.
+  const [formKey, setFormKey] = useState(0);
+  const [successMessage, setSuccessMessage] = useState("");
+
   const passwordValue = useWatch({ control: form.control, name: "password" }) ?? "";
   const errors = form.formState.errors;
 
   const onSubmit = form.handleSubmit((values) => {
+    setSuccessMessage("");
     mutation.mutate(values, {
       onSuccess: (response) => {
         form.reset(EMPTY_VALUES);
-        toast.add({
-          title: response?.message || "Şifreniz güncellendi.",
-          type: "success",
-        });
+        setFormKey((current) => current + 1);
+        setSuccessMessage(
+          `${response?.message || "Şifreniz güncellendi."} Diğer cihazlardaki oturumlarınız kapatıldı.`
+        );
       },
       onError: (error) => {
         if (error instanceof ApiError && error.errors) {
@@ -104,7 +110,9 @@ export function ChangePasswordCard({
       </div>
       <form
         className="grid grid-cols-1 gap-5 md:grid-cols-2"
+        key={formKey}
         noValidate
+        onChange={() => successMessage && setSuccessMessage("")}
         onSubmit={onSubmit}
       >
         <div className="flex flex-col gap-2 md:col-span-2">
@@ -175,6 +183,15 @@ export function ChangePasswordCard({
         {errors.root && (
           <p className="text-sm text-destructive md:col-span-2" role="alert">
             {errors.root.message}
+          </p>
+        )}
+        {successMessage && (
+          <p
+            className="flex items-start gap-2 rounded-xl bg-emerald-500/10 px-4 py-3 text-sm text-emerald-700 md:col-span-2 dark:text-emerald-400"
+            role="status"
+          >
+            <CircleCheck aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+            {successMessage}
           </p>
         )}
         <div className="flex justify-end md:col-span-2">

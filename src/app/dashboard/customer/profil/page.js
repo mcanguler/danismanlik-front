@@ -28,6 +28,12 @@ import { z } from "zod";
 import { RequireRole } from "@/components/require-role";
 import { MyAddressesSection } from "@/components/customers/my-addresses-section";
 import { ChangePasswordCard } from "@/components/auth/change-password-card";
+import {
+  CONTACT_CHANGE_DEFAULTS,
+  CONTACT_CHANGE_FIELDS,
+  ContactChangeVerification,
+  contactChangePayload,
+} from "@/components/auth/contact-change-verification";
 import { PhoneInput, normalizePhoneToE164 } from "@/components/phone-input";
 import { toast } from "@/components/ui/toast";
 import { ApiError } from "@/lib/api";
@@ -55,6 +61,9 @@ const profileSchema = z.object({
     z.literal(""),
     z.string().trim().email("Geçerli bir e-posta girin"),
   ]),
+  // P11-B04: telefon / e-posta değişirken (ContactChangeVerification)
+  current_password: z.string().optional(),
+  phone_code: z.string().optional(),
 });
 
 function toFormValues(user) {
@@ -63,6 +72,7 @@ function toFormValues(user) {
     last_name: user?.last_name ?? "",
     phone: user?.phone ?? "",
     email: user?.email ?? "",
+    ...CONTACT_CHANGE_DEFAULTS,
   };
 }
 
@@ -165,17 +175,27 @@ function CustomerProfile() {
     .slice(0, 3);
 
   const onSubmit = form.handleSubmit((values) => {
+    // P11-B04: telefon / e-posta değişiyorsa mevcut şifre (+ SMS kodu) gerekir.
+    const verification = contactChangePayload(form, values, user);
+    if (verification === null) return;
+    const contactChanged = Object.keys(verification).length > 0;
     updateProfile.mutate(
       {
         first_name: values.first_name.trim(),
         last_name: values.last_name.trim(),
         phone: normalizePhoneToE164(values.phone),
         email: values.email.trim() ? values.email.trim() : null,
+        ...verification,
       },
       {
         onSuccess: () => {
+          form.setValue("current_password", "");
+          form.setValue("phone_code", "");
           toast.add({
             title: "Bilgileriniz güncellendi",
+            description: contactChanged
+              ? "Diğer cihazlardaki oturumlarınız kapatıldı."
+              : undefined,
             type: "success",
           });
         },
@@ -186,7 +206,8 @@ function CustomerProfile() {
                 field === "first_name" ||
                 field === "last_name" ||
                 field === "phone" ||
-                field === "email"
+                field === "email" ||
+                CONTACT_CHANGE_FIELDS.includes(field)
               ) {
                 const message = Array.isArray(messages)
                   ? messages[0]
@@ -448,10 +469,15 @@ function CustomerProfile() {
               <div className="flex items-start gap-2 rounded-xl border border-border-delicate bg-canvas-cream px-4 py-3 md:col-span-2">
                 <ShieldCheck className="mt-0.5 size-4 shrink-0 text-primary-container" />
                 <p className="font-body-sm text-body-sm text-on-surface-variant">
-                  Telefon veya e-posta bilgilerinizi değiştirdiğinizde
-                  hesabınıza güvenlik bildirimi gönderilir.
+                  Telefon veya e-posta bilgilerinizi değiştirdiğinizde önceki
+                  telefon / e-posta adresinize güvenlik bildirimi gönderilir.
                 </p>
               </div>
+              <ContactChangeVerification
+                fieldClassName={fieldClass}
+                form={form}
+                user={user}
+              />
               {form.formState.errors.root && (
                 <p className="text-sm text-destructive md:col-span-2">
                   {form.formState.errors.root.message}

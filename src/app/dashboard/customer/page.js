@@ -175,6 +175,21 @@ function CustomerHome() {
   const pendingOrders = orders.filter(
     (order) => order.status === ORDER_STATUSES.PENDING
   );
+  // P11-B12: iptal / iade edilen siparişler sayaçta sayılmaz.
+  const activeOrders = orders.filter(
+    (order) =>
+      order.status !== ORDER_STATUSES.CANCELLED &&
+      order.status !== ORDER_STATUSES.REFUNDED
+  );
+  const closedOrderCount = orders.length - activeOrders.length;
+  const orderHint =
+    pendingOrders.length > 0
+      ? `${pendingOrders.length} ödeme bekliyor`
+      : activeOrders.length > 0
+        ? "Tüm ödemeler tamam"
+        : closedOrderCount > 0
+          ? `Aktif sipariş yok · ${closedOrderCount} iptal/iade`
+          : "Henüz siparişiniz yok";
   const recentOrders = orders.slice(0, 3);
   const courseCount = (coursesQuery.data ?? []).length;
   const missingBilling =
@@ -307,16 +322,12 @@ function CustomerHome() {
           value={remainingSessions}
         />
         <StatCard
-          hint={
-            pendingOrders.length > 0
-              ? `${pendingOrders.length} ödeme bekliyor`
-              : "Tüm ödemeler tamam"
-          }
+          hint={orderHint}
           href="/dashboard/customer/siparislerim"
           icon={ReceiptText}
           label="Siparişler"
           loading={ordersQuery.isPending}
-          value={orders.length}
+          value={activeOrders.length}
         />
         <StatCard
           hint="Kayıtlı olduğunuz eğitimler"

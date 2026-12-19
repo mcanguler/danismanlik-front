@@ -100,6 +100,14 @@ export function useLogout() {
   });
 }
 
+/** P11-B04: yeni telefon numarasına doğrulama kodu gönderir. */
+export function useSendPhoneChangeCode() {
+  return useMutation({
+    mutationFn: (payload) =>
+      api.sendPhoneChangeCode(useAuthStore.getState().token, payload),
+  });
+}
+
 export function useUpdateProfile() {
   const queryClient = useQueryClient();
   const setUser = useAuthStore((state) => state.setUser);

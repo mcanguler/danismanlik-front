@@ -64,6 +64,20 @@ function MenuLink({ link, className, onNavigate, children }) {
   );
 }
 
+/**
+ * P11-B07: avatar menüsünde aktif sayfa. Alt sayfalar da sayılır; en uzun
+ * eşleşen adres kazanır ("/dashboard/customer" diğerlerinin önekidir).
+ */
+function activeHref(pathname, links) {
+  if (!pathname) return null;
+  return (
+    links
+      .map((item) => item.href)
+      .filter((href) => href && (pathname === href || pathname.startsWith(`${href}/`)))
+      .sort((a, b) => b.length - a.length)[0] ?? null
+  );
+}
+
 export function SiteHeader({
   links: fallbackLinks = [],
   accountHref = "/login",
@@ -89,6 +103,7 @@ const { status, user } = useAuth();
   const isAuthenticated = status === "authenticated";
   const isCustomer = user?.role === ROLES.CUSTOMER;
   const dashboardLinks = isCustomer ? getNav(ROLES.CUSTOMER) : [];
+  const activeAccountHref = activeHref(pathname, dashboardLinks);
   const cartQuery = useCartQuery({ enabled: status !== "loading" });
   const cartCount = Number(
     cartQuery.data?.meta?.count ??
@@ -343,7 +358,8 @@ const { status, user } = useAuth();
                       {isCustomer ? (
                         dashboardLinks.map((item) => (
                           <Link
-                            className="flex items-center gap-2.5 rounded-xl px-3 py-2 font-label-md text-label-md text-on-surface-variant transition-colors hover:bg-blush-surface hover:text-primary-container"
+                            aria-current={item.href === activeAccountHref ? "page" : undefined}
+                            className="flex items-center gap-2.5 rounded-xl px-3 py-2 font-label-md text-label-md text-on-surface-variant transition-colors hover:bg-blush-surface hover:text-primary-container aria-[current=page]:bg-blush-surface aria-[current=page]:font-semibold aria-[current=page]:text-primary-container"
                             href={item.href}
                             key={item.href}
                             onClick={() => setAccountOpen(false)}
@@ -502,7 +518,8 @@ const { status, user } = useAuth();
                     <div className="flex flex-col rounded-2xl border border-border-delicate p-2">
                       {dashboardLinks.map((item) => (
                         <Link
-                          className="flex items-center gap-2.5 rounded-xl px-3 py-2.5 font-label-md text-label-md text-on-surface-variant transition-colors hover:bg-blush-surface hover:text-primary-container"
+                          aria-current={item.href === activeAccountHref ? "page" : undefined}
+                          className="flex items-center gap-2.5 rounded-xl px-3 py-2.5 font-label-md text-label-md text-on-surface-variant transition-colors hover:bg-blush-surface hover:text-primary-container aria-[current=page]:bg-blush-surface aria-[current=page]:font-semibold aria-[current=page]:text-primary-container"
                           href={item.href}
                           key={item.href}
                           onClick={() => setMobileOpen(false)}

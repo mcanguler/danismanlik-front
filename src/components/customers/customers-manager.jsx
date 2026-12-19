@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   CircleAlert,
@@ -10,6 +10,7 @@ import {
   Pencil,
   Phone as PhoneIcon,
   Plus,
+  Search,
   Trash2,
   Users,
 } from "lucide-react";
@@ -37,10 +38,11 @@ import {
 import { ApiError } from "@/lib/api";
 import { toast } from "@/components/ui/toast";
 import {
-  useCustomersQuery,
+  useCustomersPageQuery,
   useDeleteCustomer,
   useUpdateCustomerStatus,
 } from "@/lib/customers";
+import { useUrlFilters } from "@/lib/use-url-filters";
 
 const LIST_PATH = "/dashboard/admin/musteriler";
 
@@ -58,8 +60,38 @@ export function CustomersManager() {
   const deleteMutation = useDeleteCustomer();
   const statusMutation = useUpdateCustomerStatus();
 
-  const query = useCustomersQuery();
-  const customers = query.data ?? [];
+  // P11-B03: arama, durum filtresi ve sayfalama (URL ile eşlenir).
+  const [filters, setFilters] = useUrlFilters({ page: 1, search: "", status: "" });
+  const { page, search, status } = filters;
+  const [searchInput, setSearchInput] = useState(search);
+  // URL'den sonradan okunan arama (ör. istemci geçişi) kutuya da yansısın;
+  // aksi hâlde gecikmeli eşitleme boş kutu değeriyle aramayı siler.
+  const [syncedSearch, setSyncedSearch] = useState(search);
+  if (search !== syncedSearch) {
+    setSyncedSearch(search);
+    if (search !== searchInput.trim()) setSearchInput(search);
+  }
+
+  useEffect(() => {
+    const value = searchInput.trim();
+    if (value === search) return undefined;
+    const timer = setTimeout(
+      () => setFilters((current) => ({ ...current, search: value, page: 1 })),
+      300
+    );
+    return () => clearTimeout(timer);
+  }, [searchInput, search, setFilters]);
+
+  const query = useCustomersPageQuery({
+    page,
+    ...(search ? { search } : {}),
+    ...(status ? { status } : {}),
+  });
+  const customers = query.data?.items ?? [];
+  const meta = query.data?.meta;
+  const filtered = Boolean(search || status);
+  const setPage = (next) =>
+    setFilters((current) => ({ ...current, page: next }));
 
   const closeDeleteDialog = () => {
     setDeleting(null);
@@ -119,16 +151,14 @@ export function CustomersManager() {
     );
   };
 
-  const activeCount = customers.filter((item) => item.is_active).length;
-
   return (
     <div className="w-full flex-1 px-4 py-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-xl font-semibold tracking-tight">Müşteriler</h1>
           <p className="mt-0.5 text-sm text-muted-foreground">
-            {customers.length} müşteri
-            {customers.length > 0 && ` · ${activeCount} aktif, ${customers.length - activeCount} pasif`}
+            {meta ? `${meta.total} müşteri` : "Tüm müşteriler"}
+            {filtered && meta ? " (filtreli)" : ""}
           </p>
         </div>
         <Button
@@ -139,6 +169,45 @@ export function CustomersManager() {
           <Plus className="size-4" />
           Yeni Müşteri
         </Button>
+      </div>
+
+      <div className="mt-4 flex flex-wrap items-center gap-2">
+        <div className="relative">
+          <Search className="absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
+          <input
+            aria-label="Müşteri ara"
+            className="h-9 w-64 max-w-full rounded-lg border border-input bg-transparent pl-8 pr-3 text-sm outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 dark:bg-input/30"
+            onChange={(event) => setSearchInput(event.target.value)}
+            placeholder="Ad, telefon veya e-posta ara"
+            type="search"
+            value={searchInput}
+          />
+        </div>
+        <select
+          aria-label="Durum"
+          className="h-9 rounded-lg border border-input bg-transparent px-2.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 dark:bg-input/30"
+          onChange={(event) =>
+            setFilters((current) => ({ ...current, status: event.target.value, page: 1 }))
+          }
+          value={status}
+        >
+          <option value="">Tüm durumlar</option>
+          <option value="active">Aktif</option>
+          <option value="inactive">Pasif</option>
+        </select>
+        {filtered && (
+          <Button
+            onClick={() => {
+              setSearchInput("");
+              setFilters({ page: 1, search: "", status: "" });
+            }}
+            size="sm"
+            type="button"
+            variant="ghost"
+          >
+            Filtreleri temizle
+          </Button>
+        )}
       </div>
 
       <div className="mt-4">
@@ -160,7 +229,17 @@ export function CustomersManager() {
           </div>
         )}
 
-        {query.isSuccess && customers.length === 0 && (
+        {query.isSuccess && customers.length === 0 && filtered && (
+          <div className="flex flex-col items-center gap-3 rounded-xl border px-4 py-14 text-center">
+            <Search className="size-8 text-muted-foreground" />
+            <p className="text-sm font-medium">Sonuç bulunamadı</p>
+            <p className="text-sm text-muted-foreground">
+              Aramanızı ya da durum filtresini değiştirin.
+            </p>
+          </div>
+        )}
+
+        {query.isSuccess && customers.length === 0 && !filtered && (
           <div className="flex flex-col items-center gap-3 rounded-xl border px-4 py-14 text-center">
             <Users className="size-8 text-muted-foreground" />
             <p className="text-sm font-medium">Henüz müşteri yok</p>
@@ -325,6 +404,30 @@ export function CustomersManager() {
                 </div>
               ))}
             </div>
+
+            {meta && meta.lastPage > 1 && (
+              <div className="mt-4 flex items-center justify-center gap-3">
+                <Button
+                  disabled={meta.currentPage <= 1}
+                  onClick={() => setPage(meta.currentPage - 1)}
+                  size="sm"
+                  variant="outline"
+                >
+                  Önceki
+                </Button>
+                <span className="text-sm text-muted-foreground">
+                  Sayfa {meta.currentPage} / {meta.lastPage}
+                </span>
+                <Button
+                  disabled={meta.currentPage >= meta.lastPage}
+                  onClick={() => setPage(meta.currentPage + 1)}
+                  size="sm"
+                  variant="outline"
+                >
+                  Sonraki
+                </Button>
+              </div>
+            )}
           </>
         )}
       </div>

@@ -510,7 +510,7 @@ function AddressRadio({ address, name, checked, onSelect }) {
   );
 }
 
-export function AdminOrderCreate() {
+export function AdminOrderCreate({ initialCustomerId = null }) {
   const router = useRouter();
   const createOrder = useAdminCreateOrder();
 
@@ -519,7 +519,7 @@ export function AdminOrderCreate() {
   const coursesQuery = usePublicCoursesQuery();
   const packagesQuery = usePublicServicePackagesQuery();
 
-  const [customerId, setCustomerId] = useState(null);
+  const [customerId, setCustomerId] = useState(initialCustomerId);
   const [createdCustomer, setCreatedCustomer] = useState(null);
   const [quickOpen, setQuickOpen] = useState(false);
   const [lines, setLines] = useState([]);

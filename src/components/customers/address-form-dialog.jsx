@@ -81,9 +81,18 @@ export function AddressFormDialog({
   const isBilling =
     addressType === ADDRESS_TYPES.BILLING || addressType === ADDRESS_TYPES.BOTH;
 
-  const onSubmit = form.handleSubmit((values) => {
+  const submitAddress = form.handleSubmit((values) => {
     onSave({ ...values, phone: cleanAddressPhone(values.phone) }, form);
   });
+
+  // P11-B02: diyalog portal'da açılsa da React olayları bileşen ağacında
+  // kabarır; yönetici müşteri formunun içindeyken submit dış formu da
+  // gönderiyordu. Olay burada durdurulur.
+  const onSubmit = (event) => {
+    event.preventDefault();
+    event.stopPropagation();
+    submitAddress(event);
+  };
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>

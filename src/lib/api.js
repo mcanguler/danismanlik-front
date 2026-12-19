@@ -86,6 +86,10 @@ export const api = {
   updateProfile(token, payload) {
     return request("/v1/profile", { method: "PATCH", body: payload, token });
   },
+  // P11-B04: yeni telefon numarasına doğrulama kodu (mevcut şifre gerekir)
+  sendPhoneChangeCode(token, payload) {
+    return request("/v1/profile/phone-code", { method: "POST", body: payload, token });
+  },
   // P05-B07: oturum içi şifre değiştirme (tüm roller)
   updatePassword(token, payload) {
     return request("/v1/profile/password", { method: "PUT", body: payload, token });

@@ -75,6 +75,9 @@ export function AppShell({ children }) {
       .join(" | ");
 
     const apply = () => {
+      // P11-B07: panelden site sayfasına (ör. /hizmetler) geçerken Next yeni
+      // başlığı yazar; gözlemci kapanmadan önce eski başlığı geri yazmasın.
+      if (window.location.pathname !== pathname) return;
       if (document.title !== desired) document.title = desired;
     };
     apply();
