@@ -1,7 +1,7 @@
 import { OrderResultPageShell } from "@/components/payments/order-result-page";
 
 export const metadata = {
-  title: "Ödeme Tamamlanamadı",
+  title: "Ödeme Sonucu",
 };
 
 export default async function OrderFailedPage({ params }) {

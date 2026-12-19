@@ -10,6 +10,7 @@ import {
   Layers,
   LoaderCircle,
   Mail,
+  MessageCircle,
   Minus,
   Package,
   Plus,
@@ -20,6 +21,7 @@ import {
 } from "lucide-react";
 import { ServicesPageShell } from "@/components/marketing/services-page";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { cn } from "@/lib/utils";
 import { isApiError } from "@/lib/query-errors";
@@ -46,9 +48,10 @@ import {
   useCheckoutCart,
   usePublicProductQuery,
   usePublicProductsQuery,
+  variationOptionsLabel,
 } from "@/lib/products";
 import { useOrdersQuery } from "@/lib/orders";
-import {Textarea} from "@/components/ui/textarea";
+import { useContactInfo } from "@/lib/contact";
 
 const CARD_CTA_CLASS =
   "inline-flex items-center justify-center gap-2 px-7 py-2.5 rounded-xl bg-primary-container text-on-primary font-label-md text-label-md font-semibold hover:bg-burgundy-light shadow-md transition-all";
@@ -58,10 +61,18 @@ function getErrorMessage(error) {
   return "Beklenmeyen bir hata oluştu";
 }
 
-function FieldInput({ field, value, onChange, isOptionAllowed }) {
+function FieldInput({
+  field,
+  value,
+  onChange,
+  isOptionAllowed,
+  isOptionSoldOut,
+}) {
+  const labelId = `field_label_${field.key}`;
+
   if (field.type === PRODUCT_FIELD_TYPES.INPUT) {
     return (
-      <Textarea
+      <Input
         id={`field_${field.key}`}
         maxLength={500}
         onChange={(event) => onChange(field, event.target.value)}
@@ -81,16 +92,20 @@ function FieldInput({ field, value, onChange, isOptionAllowed }) {
         value={value ?? ""}
       >
         <option value="">Seçin</option>
-        {(field.options ?? []).map((option) => (
-          <option
-            disabled={isOptionAllowed ? !isOptionAllowed(field, option.id) : false}
-            hidden={isOptionAllowed ? !isOptionAllowed(field, option.id) : false}
-            key={option.id}
-            value={option.id}
-          >
-            {option.label}
-          </option>
-        ))}
+        {(field.options ?? []).map((option) => {
+          const allowed = isOptionAllowed ? isOptionAllowed(field, option.id) : true;
+          const soldOut = allowed && isOptionSoldOut ? isOptionSoldOut(field, option.id) : false;
+          return (
+            <option
+              disabled={!allowed}
+              hidden={!allowed}
+              key={option.id}
+              value={option.id}
+            >
+              {soldOut ? `${option.label} (Tükendi)` : option.label}
+            </option>
+          );
+        })}
       </select>
     );
   }
@@ -99,39 +114,69 @@ function FieldInput({ field, value, onChange, isOptionAllowed }) {
 
   if (field.type === PRODUCT_FIELD_TYPES.RADIO) {
     return (
-      <div className="flex flex-wrap gap-2">
-        {options.map((option) => {
-          const allowed = isOptionAllowed ? isOptionAllowed(field, option.id) : true;
-          return (
-            <button
-              className={cn(
-                "inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-sm transition-colors disabled:cursor-not-allowed disabled:opacity-40 disabled:line-through",
-                value === String(option.id)
-                  ? "border-primary bg-primary text-primary-foreground"
-                  : "border-input hover:bg-accent"
-              )}
-              disabled={!allowed}
-              key={option.id}
-              onClick={() => onChange(field, value === String(option.id) ? "" : String(option.id))}
-              type="button"
-            >
-              {option.label}
-            </button>
-          );
-        })}
+      <div className="flex flex-col gap-1.5">
+        <div
+          aria-labelledby={labelId}
+          aria-required={field.is_required || undefined}
+          className="flex flex-wrap gap-2"
+          role="radiogroup"
+        >
+          {options.map((option) => {
+            const allowed = isOptionAllowed ? isOptionAllowed(field, option.id) : true;
+            const soldOut = allowed && isOptionSoldOut ? isOptionSoldOut(field, option.id) : false;
+            const selected = value === String(option.id);
+            return (
+              <button
+                aria-checked={selected}
+                aria-label={soldOut ? `${option.label}, tükendi` : undefined}
+                className={cn(
+                  "inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-sm transition-colors disabled:cursor-not-allowed disabled:opacity-40 disabled:line-through",
+                  soldOut && "line-through opacity-60",
+                  selected
+                    ? "border-primary bg-primary text-primary-foreground"
+                    : "border-input hover:bg-accent"
+                )}
+                disabled={!allowed}
+                key={option.id}
+                onClick={() => onChange(field, String(option.id))}
+                role="radio"
+                type="button"
+              >
+                {option.label}
+              </button>
+            );
+          })}
+        </div>
+        {!field.is_required && value ? (
+          <button
+            className="self-start text-xs text-muted-foreground underline underline-offset-2 hover:text-foreground"
+            onClick={() => onChange(field, "")}
+            type="button"
+          >
+            Seçimi kaldır
+          </button>
+        ) : null}
       </div>
     );
   }
 
   return (
-    <div className="flex flex-wrap gap-2">
+    <div
+      aria-labelledby={labelId}
+      className="flex flex-wrap gap-2"
+      role="group"
+    >
       {options.map((option) => {
         const selected = (value ?? []).includes(String(option.id));
         const allowed = isOptionAllowed ? isOptionAllowed(field, option.id) : true;
+        const soldOut = allowed && isOptionSoldOut ? isOptionSoldOut(field, option.id) : false;
         return (
           <button
+            aria-checked={selected}
+            aria-label={soldOut ? `${option.label}, tükendi` : undefined}
             className={cn(
               "inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-sm transition-colors disabled:cursor-not-allowed disabled:opacity-40 disabled:line-through",
+              soldOut && "line-through opacity-60",
               selected
                 ? "border-primary bg-primary text-primary-foreground"
                 : "border-input hover:bg-accent"
@@ -145,6 +190,7 @@ function FieldInput({ field, value, onChange, isOptionAllowed }) {
                 : [...current, String(option.id)];
               onChange(field, next);
             }}
+            role="checkbox"
             type="button"
           >
             {option.label}
@@ -152,6 +198,30 @@ function FieldInput({ field, value, onChange, isOptionAllowed }) {
         );
       })}
     </div>
+  );
+}
+
+// Varsayılan varyasyon: stokta olanlar içinde en ucuz; hepsi tükenmişse en ucuz.
+function pickDefaultVariation(variations) {
+  const price = (v) => Number(v.effective_price ?? v.price ?? 0);
+  const sorted = [...variations].sort(
+    (a, b) => price(a) - price(b) || (a.sort_order ?? 0) - (b.sort_order ?? 0)
+  );
+  return sorted.find((v) => Number(v.stock) > 0) ?? sorted[0] ?? null;
+}
+
+function selectedOptionsKey(selected) {
+  if (!selected || typeof selected !== "object") return "{}";
+  return JSON.stringify(
+    Object.keys(selected)
+      .sort()
+      .map((key) => {
+        const value = selected[key];
+        return [
+          key,
+          Array.isArray(value) ? value.map(String).sort() : String(value),
+        ];
+      })
   );
 }
 
@@ -230,10 +300,16 @@ function PurchasePanel({ product, initialVariationId = null }) {
     });
 
   // Listeden belirli bir varyasyon kartıyla gelindiyse o varyasyon seçili açılır.
+  // Aksi halde backend'in default_variation_id'si (stokta en ucuz) kullanılır.
   const initialVariation = hasVariations
     ? (variations.find(
         (variation) => String(variation.id) === String(initialVariationId ?? "")
-      ) ?? variations[0])
+      ) ??
+      variations.find(
+        (variation) => String(variation.id) === String(product.default_variation_id ?? "")
+      ) ??
+      pickDefaultVariation(variations) ??
+      variations[0])
     : null;
   const [quantity, setQuantity] = useState(1);
   const [variationId, setVariationId] = useState(
@@ -246,8 +322,7 @@ function PurchasePanel({ product, initialVariationId = null }) {
 
   // Geçersiz kombinasyon engelleme: bir seçenek, mevcut seçimlerle en az
   // bir varyasyonla uyumluysa seçilebilir; değilse devre dışıdır.
-  const isOptionAllowed = (field, optionId) => {
-    if (!hasVariations) return true;
+  const candidateValues = (field, optionId) => {
     const isCheckbox = field.type === PRODUCT_FIELD_TYPES.CHECKBOX;
     const candidate = { ...optionValues };
     if (isCheckbox) {
@@ -260,8 +335,27 @@ function PurchasePanel({ product, initialVariationId = null }) {
     } else {
       candidate[field.key] = String(optionId);
     }
+    return candidate;
+  };
+
+  const isOptionAllowed = (field, optionId) => {
+    if (!hasVariations) return true;
+    const candidate = candidateValues(field, optionId);
     return variations.some((variation) =>
       variationCompatibleWith(variation, candidate)
+    );
+  };
+
+  // Mevcut seçimle uyumlu tüm varyasyonların stoku bittiyse seçenek "Tükendi".
+  const isOptionSoldOut = (field, optionId) => {
+    if (!hasVariations) return false;
+    const candidate = candidateValues(field, optionId);
+    const compatible = variations.filter((variation) =>
+      variationCompatibleWith(variation, candidate)
+    );
+    return (
+      compatible.length > 0 &&
+      compatible.every((variation) => Number(variation.stock) <= 0)
     );
   };
 
@@ -462,13 +556,28 @@ function PurchasePanel({ product, initialVariationId = null }) {
       return;
     }
     setPending(true);
+    // Aynı varyasyon + aynı seçimler sepette varsa adet birleşir.
+    const nextKey = selectedOptionsKey(buildPayload().selected_options);
+    const willMerge = sameProductInCart.some(
+      (item) =>
+        String(item.variation_id ?? "") === String(selectedVariation?.id ?? "") &&
+        selectedOptionsKey(item.selected_options) === nextKey
+    );
     addToCart()
       .then(() => {
-        toast.add({
-          title: "Sepete eklendi",
-          description: `${product.title} sepetinize eklendi.`,
-          type: "success",
-        });
+        toast.add(
+          willMerge
+            ? {
+                title: "Sepetteki adet güncellendi",
+                description: `${product.title} için sepetinizdeki adet artırıldı.`,
+                type: "success",
+              }
+            : {
+                title: "Sepete eklendi",
+                description: `${product.title} sepetinize eklendi.`,
+                type: "success",
+              }
+        );
       })
       .catch((error) => {
         toast.add({
@@ -586,6 +695,11 @@ function PurchasePanel({ product, initialVariationId = null }) {
             {formatPrice(Number(originalPrice) - currentPrice)} tasarruf edersiniz
           </span>
         )}
+      {selectedVariation && (variationOptionsLabel(selectedVariation) || "") !== "" && (
+        <p className="mt-2 text-sm text-on-surface-variant">
+          Seçili: {variationOptionsLabel(selectedVariation)}
+        </p>
+      )}
       {remainingQty != null && (
         <p className="mt-2 text-xs text-muted-foreground">
           {remainingQty < 1
@@ -602,13 +716,31 @@ function PurchasePanel({ product, initialVariationId = null }) {
           </p>
           {(product.fields ?? []).map((field) => (
             <div className="flex flex-col gap-1.5" key={field.id}>
-              <Label htmlFor={`field_${field.key}`}>
-                {field.name}
-                {field.is_required && <span className="text-destructive"> *</span>}
-              </Label>
+              {isOptionBasedFieldType(field.type) &&
+              field.type !== PRODUCT_FIELD_TYPES.SELECT ? (
+                <p
+                  className="text-sm font-medium leading-none"
+                  id={`field_label_${field.key}`}
+                >
+                  {field.name}
+                  {field.is_required && <span className="text-destructive"> *</span>}
+                  {field.type === PRODUCT_FIELD_TYPES.CHECKBOX &&
+                    (field.options ?? []).length > 1 && (
+                      <span className="ml-1 text-xs font-normal text-muted-foreground">
+                        (Birden fazla seçebilirsiniz)
+                      </span>
+                    )}
+                </p>
+              ) : (
+                <Label htmlFor={`field_${field.key}`}>
+                  {field.name}
+                  {field.is_required && <span className="text-destructive"> *</span>}
+                </Label>
+              )}
               <FieldInput
                 field={field}
                 isOptionAllowed={isOptionAllowed}
+                isOptionSoldOut={isOptionSoldOut}
                 onChange={setFieldValue}
                 value={optionValues[field.key]}
               />
@@ -665,7 +797,7 @@ function PurchasePanel({ product, initialVariationId = null }) {
               ? inCartForStock > 0
                 ? `Stok: ${stock} (sepetinizde ${inCartForStock})`
                 : `Stok: ${stock}`
-              : "Stokta yok"}
+              : "Tükendi"}
           </span>
         </div>
       )}
@@ -707,6 +839,18 @@ function PurchasePanel({ product, initialVariationId = null }) {
           </>
         )}
       </div>
+      <ul className="mt-5 flex flex-col gap-2 font-body-sm text-body-sm text-on-surface-variant">
+        <li className="flex items-center gap-2">
+          <ShieldCheck className="size-4 shrink-0 text-primary-container" />
+          256-Bit SSL Güvenli Ödeme
+        </li>
+        {isDigital && (
+          <li className="flex items-center gap-2">
+            <Mail className="size-4 shrink-0 text-primary-container" />
+            Anında e-posta ile teslim
+          </li>
+        )}
+      </ul>
       {isDigital && (
         <div className="mt-5 overflow-hidden rounded-2xl border border-border-delicate bg-blush-surface/60">
           <ul className="flex flex-col gap-3 p-4">
@@ -746,6 +890,151 @@ function PurchasePanel({ product, initialVariationId = null }) {
         </div>
       )}
     </div>
+  );
+}
+
+const DIGITAL_FAQ = [
+  {
+    q: "Ürüne nasıl erişirim?",
+    a: "Satın alma tamamlandığında ürün e-posta adresinize gönderilir; ayrıca Hesabım bölümünden dilediğiniz zaman görüntüleyebilirsiniz.",
+  },
+  {
+    q: "Hangi cihazlarda kullanabilirim?",
+    a: "Telefon, tablet ve bilgisayarda dosyayı açabilen uygulamalarla kullanabilirsiniz.",
+  },
+  {
+    q: "İnternet bağlantısı olmadan okuyabilir miyim?",
+    a: "Dosyayı cihazınıza indirdikten sonra çevrimdışı kullanabilirsiniz.",
+  },
+  {
+    q: "Ürünü yazdırabilir miyim?",
+    a: "Kişisel kullanım için yazdırabilirsiniz; içeriğin çoğaltılması ve paylaşılması yasaktır.",
+  },
+];
+
+function ProductInfoTabs({ product }) {
+  const [tab, setTab] = useState("about");
+  const isDigital = product.type === PRODUCT_TYPES.DIGITAL;
+  const hasAbout = Boolean(product.description || product.content);
+  const active = tab === "about" && !hasAbout ? "delivery" : tab;
+  const tabs = [
+    ...(hasAbout ? [{ id: "about", label: "Ürün Hakkında" }] : []),
+    { id: "delivery", label: "Teslimat ve İade" },
+  ];
+
+  return (
+    <section className="mt-14 rounded-3xl border border-border-delicate bg-canvas-pure p-6 sm:p-10">
+      <div
+        aria-label="Ürün bilgileri"
+        className="mb-6 flex gap-2 border-b border-border-delicate"
+        role="tablist"
+      >
+        {tabs.map((item) => (
+          <button
+            aria-controls={`product-tab-${item.id}`}
+            aria-selected={active === item.id}
+            className={cn(
+              "-mb-px border-b-2 px-4 py-2 font-label-md text-label-md font-semibold transition-colors",
+              active === item.id
+                ? "border-primary text-primary"
+                : "border-transparent text-on-surface-variant hover:text-primary"
+            )}
+            id={`product-tab-btn-${item.id}`}
+            key={item.id}
+            onClick={() => setTab(item.id)}
+            role="tab"
+            type="button"
+          >
+            {item.label}
+          </button>
+        ))}
+      </div>
+      {active === "about" ? (
+        <div
+          aria-labelledby="product-tab-btn-about"
+          id="product-tab-about"
+          role="tabpanel"
+        >
+          <div
+            className="prose prose-sm max-w-none font-body-md text-body-md text-on-surface-variant [&_h1]:text-primary [&_h2]:text-primary [&_h3]:text-primary [&_strong]:text-primary"
+            dangerouslySetInnerHTML={{
+              __html: product.content || product.description || "",
+            }}
+          />
+        </div>
+      ) : (
+        <div
+          aria-labelledby="product-tab-btn-delivery"
+          className="font-body-md text-body-md text-on-surface-variant"
+          id="product-tab-delivery"
+          role="tabpanel"
+        >
+          {isDigital ? (
+            <ul className="list-disc space-y-2 pl-5">
+              <li>Satın alma sonrası ürün e-posta adresinize gönderilir.</li>
+              <li>Hesabım bölümünden ürününüze dilediğiniz zaman erişebilirsiniz.</li>
+              <li>Dijital ürünler iade edilemez ve değiştirilemez.</li>
+            </ul>
+          ) : (
+            <ul className="list-disc space-y-2 pl-5">
+              <li>Siparişiniz hazırlanarak adresinize kargo ile gönderilir.</li>
+              <li>Teslimat ve iade konusunda sorularınız için bizimle iletişime geçebilirsiniz.</li>
+            </ul>
+          )}
+        </div>
+      )}
+    </section>
+  );
+}
+
+function ProductFaq() {
+  return (
+    <section className="mt-10 rounded-3xl border border-border-delicate bg-canvas-pure p-6 sm:p-10">
+      <h2 className="mb-4 font-title-md text-title-md font-semibold text-primary">
+        Sıkça Sorulan Sorular
+      </h2>
+      <div className="flex flex-col divide-y divide-border-delicate">
+        {DIGITAL_FAQ.map((item) => (
+          <details className="group py-3" key={item.q}>
+            <summary className="cursor-pointer list-none font-label-md text-label-md font-semibold text-primary">
+              {item.q}
+            </summary>
+            <p className="mt-2 font-body-md text-body-md text-on-surface-variant">
+              {item.a}
+            </p>
+          </details>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+function ProductSupportBand() {
+  const contact = useContactInfo();
+  return (
+    <section className="mt-10 flex flex-wrap items-center justify-between gap-4 rounded-3xl border border-border-delicate bg-blush-surface/60 p-6">
+      <div className="flex items-center gap-3">
+        <span className="flex size-10 items-center justify-center rounded-full bg-canvas-pure text-primary-container shadow-sm">
+          <MessageCircle className="size-5" />
+        </span>
+        <div className="flex flex-col">
+          <span className="font-label-md text-label-md font-semibold text-primary">
+            Sorunuz mu var?
+          </span>
+          <span className="font-body-sm text-body-sm text-on-surface-variant">
+            WhatsApp destek hattımızdan bize ulaşabilirsiniz.
+          </span>
+        </div>
+      </div>
+      <a
+        className={CARD_CTA_CLASS}
+        href={contact.whatsappUrl}
+        rel="noopener noreferrer"
+        target="_blank"
+      >
+        WhatsApp ile Yaz
+      </a>
+    </section>
   );
 }
 
@@ -820,6 +1109,33 @@ export function ProductStoreDetail({
             )}
             {product && (
               <>
+                <nav
+                  aria-label="Sayfa yolu"
+                  className="mb-6 flex flex-wrap items-center gap-2 font-body-sm text-body-sm text-on-surface-variant"
+                >
+                  <Link className="transition-colors hover:text-primary-container" href="/">
+                    Anasayfa
+                  </Link>
+                  <ChevronRight className="size-3.5 text-outline" />
+                  <Link className="transition-colors hover:text-primary-container" href="/urunler">
+                    Ürünler
+                  </Link>
+                  {product.category?.name && (
+                    <>
+                      <ChevronRight className="size-3.5 text-outline" />
+                      <Link
+                        className="transition-colors hover:text-primary-container"
+                        href={`/urunler?category=${product.category.slug || ""}`}
+                      >
+                        {product.category.name}
+                      </Link>
+                    </>
+                  )}
+                  <ChevronRight className="size-3.5 text-outline" />
+                  <span aria-current="page" className="font-medium text-primary">
+                    {product.title}
+                  </span>
+                </nav>
                 <div className="grid grid-cols-1 gap-10 lg:grid-cols-2">
                   <ProductImageGallery product={product} />
 
@@ -851,20 +1167,9 @@ export function ProductStoreDetail({
                   </div>
                 </div>
 
-                {(product.description || product.content) && (
-                  <section className="mt-14 rounded-3xl border border-border-delicate bg-canvas-pure p-6 sm:p-10">
-                    <div className="mb-4 flex items-center gap-2 font-label-md text-label-md font-semibold uppercase tracking-[0.08em] text-secondary">
-                      <Layers className="size-4" />
-                      <span>Ürün Hakkında</span>
-                    </div>
-                    <div
-                      className="prose prose-sm max-w-none font-body-md text-body-md text-on-surface-variant [&_h1]:text-primary [&_h2]:text-primary [&_h3]:text-primary [&_strong]:text-primary"
-                      dangerouslySetInnerHTML={{
-                        __html: product.content || product.description || "",
-                      }}
-                    />
-                  </section>
-                )}
+                <ProductInfoTabs key={product.id} product={product} />
+                {product.type === PRODUCT_TYPES.DIGITAL && <ProductFaq />}
+                <ProductSupportBand />
 
                 {related.length > 0 && (
                   <section className="mt-14">

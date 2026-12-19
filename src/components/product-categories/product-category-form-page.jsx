@@ -12,6 +12,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Switch } from "@/components/ui/switch";
 import { ApiError } from "@/lib/api";
+import { applyApiErrorToForm } from "@/lib/form-api-error";
 import { toast } from "@/components/ui/toast";
 import {
   IMAGE_ALLOWED_MIME_TYPES,
@@ -22,6 +23,7 @@ import {
 } from "@/lib/image-upload";
 import { ImageUploadField } from "@/components/ui/image-upload-field";
 import {
+  notifySaveWarnings,
   useCreateProductCategory,
   useUpdateProductCategory,
 } from "@/lib/products";
@@ -141,17 +143,7 @@ function ProductCategoryForm({ isEdit, category }) {
   const [imageRemoved, setImageRemoved] = useState(false);
 
   const handleError = (error) => {
-    if (error instanceof ApiError) {
-      for (const [field, messages] of Object.entries(error.errors ?? {})) {
-        if (fieldNames.includes(field)) {
-          const message = Array.isArray(messages) ? messages[0] : messages;
-          form.setError(field, { message });
-        }
-      }
-      form.setError("root", { message: error.message });
-    } else {
-      form.setError("root", { message: getErrorMessage(error) });
-    }
+    applyApiErrorToForm(form, error, fieldNames);
   };
 
   const onSubmit = form.handleSubmit((values) => {
@@ -179,8 +171,9 @@ function ProductCategoryForm({ isEdit, category }) {
       update.mutate(
         { id: category.id, payload },
         {
-          onSuccess: () => {
+          onSuccess: (result) => {
             toast.add({ title: "Kategori güncellendi", type: "success" });
+            notifySaveWarnings(result);
             router.push(LIST_PATH);
           },
           onError: handleError,
@@ -192,8 +185,9 @@ function ProductCategoryForm({ isEdit, category }) {
     const payload = buildFormData(fields);
     if (hasNewImage) payload.append("image", image);
     create.mutate(payload, {
-      onSuccess: () => {
+      onSuccess: (result) => {
         toast.add({ title: "Kategori oluşturuldu", type: "success" });
+        notifySaveWarnings(result);
         router.push(LIST_PATH);
       },
       onError: handleError,
@@ -244,12 +238,10 @@ function ProductCategoryForm({ isEdit, category }) {
               }
               onSelect={(file) => {
                 const fileError = imageFileError(file);
-                if (fileError) {
-                  form.setError("image", { message: fileError });
-                  return false;
-                }
+                if (fileError) return fileError;
                 setImageRemoved(false);
                 field.onChange(file);
+                form.clearErrors("image");
                 return true;
               }}
               onUndoRemoveExisting={
@@ -260,7 +252,7 @@ function ProductCategoryForm({ isEdit, category }) {
         />
       </div>
       <div className="flex flex-col gap-1.5">
-        <Label htmlFor="seo_title">SEO Title</Label>
+        <Label htmlFor="seo_title">SEO Başlığı</Label>
         <Input
           id="seo_title"
           type="text"
@@ -274,7 +266,7 @@ function ProductCategoryForm({ isEdit, category }) {
         )}
       </div>
       <div className="flex flex-col gap-1.5">
-        <Label htmlFor="seo_description">SEO Description</Label>
+        <Label htmlFor="seo_description">SEO Açıklaması</Label>
         <Textarea
           id="seo_description"
           rows={3}

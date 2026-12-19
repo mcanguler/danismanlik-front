@@ -44,6 +44,7 @@ import {
   useCreateProductFieldOption,
   useDeleteProductField,
   useDeleteProductFieldOption,
+  useProductDeletePreview,
   useUpdateProductField,
   useUpdateProductFieldOption,
 } from "@/lib/products";
@@ -313,14 +314,83 @@ function FieldFormDialog({ product, field, open, onOpenChange }) {
   );
 }
 
+function skuList(variations) {
+  const skus = variations.map((v) => v.sku).filter(Boolean);
+  if (skus.length === 0) return "";
+  const shown = skus.slice(0, 5).join(", ");
+  return skus.length > 5 ? `${shown} ve ${skus.length - 5} diğeri` : shown;
+}
+
+function DeleteOptionDialog({ option, onClose }) {
+  const preview = useProductDeletePreview("option", option?.id);
+  const deleteOption = useDeleteProductFieldOption();
+  const count = preview.data?.count ?? Number(option?.variations_count ?? 0);
+  const skus = skuList(preview.data?.variations ?? []);
+
+  return (
+    <AlertDialog
+      onOpenChange={(open) => {
+        if (!open) onClose();
+      }}
+      open={Boolean(option)}
+    >
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>Seçeneği sil</AlertDialogTitle>
+          <AlertDialogDescription>
+            &quot;{option?.label ?? ""}&quot; seçeneği silinecek.
+            {count > 0
+              ? ` Bu seçeneği kullanan ${count} varyasyon da silinecek${skus ? ` (${skus})` : ""}.`
+              : ""}{" "}
+            Bu işlem geri alınamaz.
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel className="h-10">Vazgeç</AlertDialogCancel>
+          <AlertDialogAction
+            className="h-10"
+            disabled={deleteOption.isPending || preview.isPending}
+            onClick={() => {
+              if (!option) return;
+              deleteOption.mutate(option.id, {
+                onSuccess: (result) => {
+                  toast.add({
+                    title: result?.message || "Seçenek silindi",
+                    type: "success",
+                  });
+                  onClose();
+                },
+                onError: (error) => {
+                  toast.add({
+                    title: "Seçenek silinemedi",
+                    description: getErrorMessage(error),
+                    type: "error",
+                  });
+                  onClose();
+                },
+              });
+            }}
+            variant="destructive"
+          >
+            {deleteOption.isPending && (
+              <LoaderCircle className="size-4 animate-spin" />
+            )}
+            {deleteOption.isPending ? "Siliniyor..." : "Sil"}
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+  );
+}
+
 function FieldOptionsEditor({ field }) {
+  const [deletingOption, setDeletingOption] = useState(null);
   const [newLabel, setNewLabel] = useState("");
   const [editingId, setEditingId] = useState(null);
   const [editingLabel, setEditingLabel] = useState("");
 
   const createOption = useCreateProductFieldOption(field.id);
   const updateOption = useUpdateProductFieldOption();
-  const deleteOption = useDeleteProductFieldOption();
 
   const options = field.options ?? [];
 
@@ -425,17 +495,7 @@ function FieldOptionsEditor({ field }) {
                 <button
                   aria-label={`${option.label} sil`}
                   className="rounded-full p-0.5 text-muted-foreground transition-colors hover:bg-accent hover:text-destructive"
-                  onClick={() => {
-                    deleteOption.mutate(option.id, {
-                      onError: (error) => {
-                        toast.add({
-                          title: "Seçenek silinemedi",
-                          description: getErrorMessage(error),
-                          type: "error",
-                        });
-                      },
-                    });
-                  }}
+                  onClick={() => setDeletingOption(option)}
                   type="button"
                 >
                   <Trash2 className="size-3" />
@@ -467,7 +527,31 @@ function FieldOptionsEditor({ field }) {
           Ekle
         </Button>
       </form>
+      {deletingOption && (
+        <DeleteOptionDialog
+          key={deletingOption.id}
+          onClose={() => setDeletingOption(null)}
+          option={deletingOption}
+        />
+      )}
     </div>
+  );
+}
+
+function DeleteFieldDescription({ field }) {
+  const preview = useProductDeletePreview("field", field?.id);
+  const count = preview.data?.count ?? Number(field?.variations_count ?? 0);
+  const optionCount = field?.options?.length ?? 0;
+  const skus = skuList(preview.data?.variations ?? []);
+  return (
+    <>
+      &quot;{field?.name ?? ""}&quot; alanı
+      {optionCount > 0 ? ` ve ${optionCount} seçeneği` : ""} silinecek.
+      {count > 0
+        ? ` Bu alanı kullanan ${count} varyasyon da silinecek${skus ? ` (${skus})` : ""}.`
+        : " Bu alanı kullanan varyasyon yok."}{" "}
+      Bu işlem geri alınamaz.
+    </>
   );
 }
 
@@ -575,9 +659,12 @@ export function ProductFields({ product }) {
           <AlertDialogHeader>
             <AlertDialogTitle>Alanı sil</AlertDialogTitle>
             <AlertDialogDescription>
-              &quot;{deletingField?.name ?? ""}&quot; alanı ve seçenekleri
-              silinecek. Bu alanı kullanan varyasyon bağlantıları da etkilenebilir.
-              Bu işlem geri alınamaz.
+              {deletingField && (
+                <DeleteFieldDescription
+                  field={deletingField}
+                  key={deletingField.id}
+                />
+              )}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
@@ -588,8 +675,11 @@ export function ProductFields({ product }) {
               onClick={() => {
                 if (!deletingField) return;
                 deleteField.mutate(deletingField.id, {
-                  onSuccess: () => {
-                    toast.add({ title: "Alan silindi", type: "success" });
+                  onSuccess: (result) => {
+                    toast.add({
+                      title: result?.message || "Alan silindi",
+                      type: "success",
+                    });
                     setDeletingField(null);
                   },
                   onError: (error) => {

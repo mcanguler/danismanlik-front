@@ -9,6 +9,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { PhoneInput } from "@/components/phone-input";
+import { cleanAddressPhone } from "@/lib/addresses";
+import { TR_PROVINCES } from "@/lib/tr-locations";
 import {
   Dialog,
   DialogContent,
@@ -80,7 +82,7 @@ export function AddressFormDialog({
     addressType === ADDRESS_TYPES.BILLING || addressType === ADDRESS_TYPES.BOTH;
 
   const onSubmit = form.handleSubmit((values) => {
-    onSave(values, form);
+    onSave({ ...values, phone: cleanAddressPhone(values.phone) }, form);
   });
 
   return (
@@ -197,10 +199,16 @@ export function AddressFormDialog({
             <Input
               id="city"
               type="text"
+              list="tr-iller"
               placeholder="İstanbul"
               {...form.register("city")}
             />
           </div>
+          <datalist id="tr-iller">
+            {TR_PROVINCES.map((province) => (
+              <option key={province} value={province} />
+            ))}
+          </datalist>
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="district">İlçe</Label>
             <Input

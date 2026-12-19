@@ -33,6 +33,7 @@ import { StatusBadge } from "@/components/ui/status-badge";
 import { ContentEditor } from "@/components/ui/content-editor";
 import { ImageUploadField } from "@/components/ui/image-upload-field";
 import { ApiError } from "@/lib/api";
+import { applyApiErrorToForm } from "@/lib/form-api-error";
 import { toast } from "@/components/ui/toast";
 import { cn } from "@/lib/utils";
 import {
@@ -44,6 +45,7 @@ import {
 } from "@/lib/image-upload";
 import {
   PRODUCT_TYPES,
+  notifySaveWarnings,
   useCreateProduct,
   useProductCategoriesQuery,
   useUpdateProduct,
@@ -59,8 +61,14 @@ const FORM_ID = "product-editor-form";
 const SEO_TITLE_LIMIT = 60;
 const SEO_DESCRIPTION_LIMIT = 160;
 
-const optionalNumber = (message) =>
-  z.union([z.literal(""), z.coerce.number({ message }).min(0, message)]);
+const PRICE_POSITIVE_MESSAGE = "Fiyat 0 TL'den büyük olmalıdır";
+
+const optionalDiscount = z.union([
+  z.literal(""),
+  z.coerce
+    .number({ message: "Geçerli bir fiyat girin" })
+    .gt(0, "İndirimli fiyat 0 TL'den büyük olmalıdır"),
+]);
 
 const productBaseSchema = z.object({
     type: z.enum([PRODUCT_TYPES.PHYSICAL, PRODUCT_TYPES.DIGITAL]),
@@ -81,10 +89,13 @@ const productBaseSchema = z.object({
         (value) => value == null || value.size <= IMAGE_MAX_SIZE_BYTES,
         `Dosya boyutu en fazla ${IMAGE_MAX_SIZE_MB} MB olabilir`
       ),
-    price: z.coerce
-      .number({ message: "Geçerli bir fiyat girin" })
-      .min(0, "Fiyat 0 veya daha büyük olmalıdır"),
-    discount_price: optionalNumber("İndirimli fiyat 0 veya daha büyük olmalıdır"),
+    price: z
+      .string()
+      .trim()
+      .min(1, "Fiyat zorunludur")
+      .refine((v) => Number.isFinite(Number(v)), "Geçerli bir fiyat girin")
+      .refine((v) => Number(v) > 0, PRICE_POSITIVE_MESSAGE),
+    discount_price: optionalDiscount,
     stock: z.coerce
       .number({ message: "Geçerli bir stok girin" })
       .int({ message: "Stok tam sayı olmalıdır" })
@@ -124,7 +135,7 @@ function toFormValues(product) {
     description: product?.description ?? "",
     content: product?.content ?? "",
     thumbnail: null,
-    price: product?.price ?? "",
+    price: product?.price != null ? String(product.price) : "",
     discount_price: product?.discount_price ?? "",
     stock: product?.stock ?? 0,
     max_purchase_quantity:
@@ -240,6 +251,10 @@ export function ProductEditor({ product = null }) {
   const uploadGallery = useUploadProductGallery();
   const categoriesQuery = useProductCategoriesQuery();
   const categories = categoriesQuery.data ?? [];
+  const currentCategoryId = product?.product_category_id;
+  const isCategorySelectable = (category) =>
+    category.is_active || String(category.id) === String(currentCategoryId);
+  const hasInactiveCategory = categories.some((c) => !isCategorySelectable(c));
 
   const form = useForm({
     resolver: zodResolver(productSchema),
@@ -254,6 +269,8 @@ export function ProductEditor({ product = null }) {
     name: ["type", "price", "discount_price", "title", "seo_title", "seo_description", "description"],
   });
   const isDigital = type === PRODUCT_TYPES.DIGITAL;
+  // Varyasyonlu fiziksel üründe stok varyasyonlar üzerinden tutulur.
+  const hasVariations = isEdit && (product?.variations?.length ?? 0) > 0;
   const saving = create.isPending || update.isPending || uploadGallery.isPending;
   const hasUnsaved = isDirty || thumbnailRemoved || stagedGallery.length > 0;
 
@@ -274,17 +291,15 @@ export function ProductEditor({ product = null }) {
   }, [hasUnsaved, saving]);
 
   const handleError = (error) => {
-    if (error instanceof ApiError) {
-      for (const [field, messages] of Object.entries(error.errors ?? {})) {
-        if (FIELD_NAMES.includes(field)) {
-          const message = Array.isArray(messages) ? messages[0] : messages;
-          form.setError(field, { message });
-        }
-      }
-    }
+    const message = applyApiErrorToForm(form, error, FIELD_NAMES);
+    const hasFieldError =
+      error instanceof ApiError &&
+      Object.keys(error.errors ?? {}).some((f) => FIELD_NAMES.includes(f));
     toast.add({
       title: isEdit ? "Ürün kaydedilemedi" : "Ürün oluşturulamadı",
-      description: getErrorMessage(error),
+      description: hasFieldError
+        ? "Kırmızı ile işaretlenen alanları kontrol edin."
+        : message,
       type: "error",
     });
   };
@@ -308,7 +323,7 @@ export function ProductEditor({ product = null }) {
       content: rest.content ?? "",
       price: Number(rest.price),
       discount_price: rest.discount_price === "" ? null : Number(rest.discount_price),
-      ...(isDigital ? {} : { stock: Number(rest.stock) }),
+      ...(isDigital || hasVariations ? {} : { stock: Number(rest.stock) }),
       max_purchase_quantity: maxQty,
       product_category_id: categoryId,
       seo_title: rest.seo_title ?? "",
@@ -342,6 +357,7 @@ export function ProductEditor({ product = null }) {
         setThumbnailRemoved(false);
         form.reset(updated ? toFormValues(updated) : { ...values, thumbnail: null });
         toast.add({ title: "Ürün kaydedildi", type: "success" });
+        notifySaveWarnings(updated);
       } catch (error) {
         handleError(error);
       }
@@ -371,6 +387,7 @@ export function ProductEditor({ product = null }) {
     }
     setStagedGallery([]);
     form.reset(toFormValues(created));
+    notifySaveWarnings(created);
     toast.add({
       title: "Ürün oluşturuldu",
       description: isDigital
@@ -557,12 +574,10 @@ export function ProductEditor({ product = null }) {
                         onRemoveExisting={isEdit ? () => setThumbnailRemoved(true) : undefined}
                         onSelect={(file) => {
                           const fileError = imageFileError(file);
-                          if (fileError) {
-                            form.setError("thumbnail", { message: fileError });
-                            return false;
-                          }
+                          if (fileError) return fileError;
                           setThumbnailRemoved(false);
                           field.onChange(file);
+                          form.clearErrors("thumbnail");
                           return true;
                         }}
                         onUndoRemoveExisting={isEdit ? () => setThumbnailRemoved(false) : undefined}
@@ -601,7 +616,7 @@ export function ProductEditor({ product = null }) {
                     aria-invalid={Boolean(errors.price)}
                     id="product_price"
                     inputMode="decimal"
-                    min="0"
+                    min="0.01"
                     placeholder="Örn. 2500"
                     step="0.01"
                     type="number"
@@ -633,6 +648,13 @@ export function ProductEditor({ product = null }) {
                     <Info className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
                     <p className="text-xs text-muted-foreground">
                       Dijital ürünlerde stok tutulmaz ve her siparişte en fazla 1 adet satılır.
+                    </p>
+                  </div>
+                ) : hasVariations ? (
+                  <div className="flex items-start gap-2 rounded-lg bg-muted/50 px-3 py-2.5 sm:col-span-2">
+                    <Info className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+                    <p className="text-xs text-muted-foreground">
+                      Bu üründe stok varyasyonlar üzerinden takip edilir.
                     </p>
                   </div>
                 ) : (
@@ -784,14 +806,19 @@ export function ProductEditor({ product = null }) {
                       >
                         <option value="">Kategori yok</option>
                         {categories.map((category) => (
-                          <option key={category.id} value={category.id}>
-                            {category.name}
+                          <option
+                            disabled={!isCategorySelectable(category)}
+                            key={category.id}
+                            value={category.id}
+                          >
+                            {category.is_active ? category.name : `${category.name} (Pasif)`}
                           </option>
                         ))}
                       </select>
                     )}
                   />
                   <FieldError error={errors.product_category_id} />
+                  {hasInactiveCategory && <Hint>Pasif kategoriler seçilemez.</Hint>}
                   <Hint>
                     Kategoriler{" "}
                     <Link className="underline underline-offset-2" href="/dashboard/admin/urun-kategorileri">

@@ -42,6 +42,7 @@ export function normalizeCoupon(item) {
       ? item.targeting.item_types
       : [],
     usageCount: Number(item.usage_count ?? 0),
+    reservedCount: Number(item.reserved_count ?? 0),
     createdAt: item.created_at ?? null,
   };
 }
@@ -127,4 +128,24 @@ export function useDeleteCoupon() {
       queryClient.invalidateQueries({ queryKey: couponsQueryKey });
     },
   });
+}
+
+/**
+ * Listede gösterilecek türetilmiş durum: yalnızca `is_active` değil, tarih
+ * ve kullanım sınırı da hesaba katılır. tone: success | warning | muted.
+ */
+export function couponDisplayStatus(coupon, now = Date.now()) {
+  if (!coupon.isActive) return { label: "Pasif", tone: "muted" };
+  const expires = coupon.expiresAt ? new Date(coupon.expiresAt).getTime() : null;
+  if (expires !== null && Number.isFinite(expires) && expires < now) {
+    return { label: "Süresi doldu", tone: "muted" };
+  }
+  const starts = coupon.startsAt ? new Date(coupon.startsAt).getTime() : null;
+  if (starts !== null && Number.isFinite(starts) && starts > now) {
+    return { label: "Henüz başlamadı", tone: "warning" };
+  }
+  if (coupon.usageLimit != null && coupon.usageCount >= coupon.usageLimit) {
+    return { label: "Kullanım sınırı doldu", tone: "muted" };
+  }
+  return { label: "Aktif", tone: "success" };
 }

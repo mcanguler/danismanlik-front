@@ -39,6 +39,7 @@ import {
   CONTRACT_TYPE_HINTS,
   CONTRACT_TYPE_LABELS,
   CONTRACT_TYPES,
+  SELLER_INFO_WARNING,
   useAdminContractTemplatesQuery,
   useContractTemplatePreviewQuery,
   useDeleteContractTemplate,
@@ -317,6 +318,16 @@ export function ContractsManager() {
           {previewQuery.isError ? (
             <p className="text-sm text-destructive">
               {getQueryErrorMessage(previewQuery.error)}
+            </p>
+          ) : null}
+          {previewQuery.data?.sellerInfoComplete === false ? (
+            <p
+              className="flex items-start gap-2 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-on-surface"
+              data-testid="satici-bilgisi-uyarisi"
+              role="alert"
+            >
+              <CircleAlert className="mt-0.5 size-3.5 shrink-0 text-amber-600" />
+              {SELLER_INFO_WARNING}
             </p>
           ) : null}
           {previewQuery.data?.content ? (

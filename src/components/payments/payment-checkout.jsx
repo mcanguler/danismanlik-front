@@ -4,15 +4,12 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useAuth } from "@/lib/auth-hooks";
 import {
-  BadgeCheck,
   CircleAlert,
   CircleCheck,
   Clock,
   CreditCard,
   Download,
-  GraduationCap,
   LoaderCircle,
-  Package,
   RefreshCw,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -23,6 +20,15 @@ import { useQueryClient } from "@tanstack/react-query";
 import { getQueryErrorMessage } from "@/lib/query-errors";
 import { formatAmount, formatDateTimeTr, formatPrice } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { addressLines } from "@/lib/addresses";
+import { ContractAcceptance } from "@/components/contract/contract-acceptance";
+import {
+  OrderNextStep,
+  RestoreCartButton,
+  RetryPaymentButton,
+  describePaymentError,
+  paidOrderInfo,
+} from "@/components/payments/order-recovery-actions";
 import { marketingNavLinks } from "@/lib/marketing-nav";
 import { SiteHeader } from "@/components/marketing/site-header";
 import { SiteFooter } from "@/components/marketing/site-footer";
@@ -72,6 +78,10 @@ function OrderStatusBadge({ status }) {
 
 function OrderSummaryCard({ order }) {
   const total = formatPrice(order.totalAmount);
+  const shippingLines = order.shipping_address
+    ? addressLines(order.shipping_address)
+    : [];
+  const showContractsLink = !order.contractsRequired;
   return (
     <div className="rounded-2xl border border-border-delicate bg-canvas-pure shadow-[0_4px_24px_rgba(92,29,36,0.04)] p-4">
       <div className="flex items-start justify-between gap-3">
@@ -95,13 +105,56 @@ function OrderSummaryCard({ order }) {
             <span>{formatPrice(item.total_price)}</span>
           </div>
         ))}
+        <div
+          className="flex justify-between border-t pt-2"
+          data-testid="odeme-ara-toplam"
+        >
+          <span>Ara toplam</span>
+          <span>{formatPrice(order.subtotalAmount) ?? "—"}</span>
+        </div>
+        {order.discountAmount > 0 && (
+          <div
+            className="flex justify-between font-medium text-primary-container"
+            data-testid="odeme-kupon-indirimi"
+          >
+            <span>
+              {order.couponCode
+                ? `Kupon indirimi (${order.couponCode})`
+                : "Kupon indirimi"}
+            </span>
+            <span>-{formatPrice(order.discountAmount)}</span>
+          </div>
+        )}
         <div className="flex justify-between border-t pt-2 font-medium text-foreground">
           <span>Toplam</span>
           <span className="font-semibold">
             {total ? `${total}` : "—"}
           </span>
         </div>
+        <p className="text-xs">Tüm fiyatlara KDV dahildir.</p>
       </div>
+      {shippingLines.length > 0 && (
+        <div className="mt-3 border-t pt-3 text-sm">
+          <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+            Teslimat adresi
+          </p>
+          <address className="mt-1 flex flex-col text-sm not-italic text-muted-foreground">
+            {shippingLines.map((line, index) => (
+              <span key={index}>{line}</span>
+            ))}
+          </address>
+        </div>
+      )}
+      {showContractsLink && (
+        <p className="mt-3 border-t pt-3 text-sm">
+          <Link
+            className="font-medium text-primary underline underline-offset-2 hover:text-burgundy-light"
+            href={`/dashboard/customer/siparislerim/${order.id}`}
+          >
+            Sözleşmeleri görüntüle
+          </Link>
+        </p>
+      )}
     </div>
   );
 }
@@ -211,10 +264,18 @@ export function PaymentCheckout({ orderId }) {
   const [iframeUrl, setIframeUrl] = useState(null);
   const [initError, setInitError] = useState(null);
   const [universalDownloadingId, setUniversalDownloadingId] = useState(null);
+  // P09-B09/B11: yoklama yalnız ödeme ekranı geçerliyken sürer
+  // (token_expires_at, yoksa 30 dk); sonra "süresi doldu" gösterilir.
+  const [pollExpired, setPollExpired] = useState(false);
+  const [pollDeadline, setPollDeadline] = useState(null);
+  const [contractAccepted, setContractAccepted] = useState(false);
+  const [retrying, setRetrying] = useState(false);
 
   const orderQuery = useOrderQuery(orderId, {
     refetchInterval: (query) =>
-      query.state.data?.status === ORDER_STATUSES.PENDING ? 4000 : false,
+      query.state.data?.status === ORDER_STATUSES.PENDING && !pollExpired
+        ? 4000
+        : false,
   });
   const order = orderQuery.data;
   const orderStatus = order?.status ?? null;
@@ -266,19 +327,33 @@ export function PaymentCheckout({ orderId }) {
 
   const startPayment = useCreateOrderPayment();
 
+  useEffect(() => {
+    if (!pollDeadline) return undefined;
+    const delay = Math.max(0, pollDeadline - Date.now());
+    const timer = setTimeout(() => setPollExpired(true), delay);
+    return () => clearTimeout(timer);
+  }, [pollDeadline]);
+
   // Ödeme başlatma durumu yerel tutulur: mutate düzeyindeki onSuccess ve
   // startPayment.isPending, efekt temizliğinde (StrictMode / yeniden bağlanma)
   // gözlemci aboneliği kesilince güncellenmeyebiliyor ve ekran "hazırlanıyor"
   // durumunda takılı kalıyordu. mutateAsync'in sözü her durumda sonuçlanır.
   const [initiating, setInitiating] = useState(false);
-  const initiate = () => {
+  const initiate = (extra = {}) => {
     setInitiating(true);
     setInitError(null);
     startPayment
-      .mutateAsync(orderId)
+      .mutateAsync({ orderId, ...extra })
       .then((result) => {
         const url = result?.paytr?.iframeUrl || null;
         setIframeUrl(url);
+        const expires = result?.tokenExpiresAt
+          ? new Date(result.tokenExpiresAt).getTime()
+          : NaN;
+        setPollExpired(false);
+        setPollDeadline(
+          Number.isFinite(expires) ? expires : Date.now() + 30 * 60 * 1000
+        );
         if (!url) {
           setInitError(
             new ApiError("Ödeme ekranı açılamadı. Lütfen tekrar deneyin.", 0)
@@ -292,12 +367,26 @@ export function PaymentCheckout({ orderId }) {
       .finally(() => setInitiating(false));
   };
 
+  const contractsRequired = Boolean(order?.contractsRequired);
+
   useEffect(() => {
-    if (!isPendingOrder || initiatedRef.current) return;
+    if (!isPendingOrder || contractsRequired || initiatedRef.current) return;
     initiatedRef.current = true;
     initiate();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isPendingOrder, orderId]);
+  }, [isPendingOrder, contractsRequired, orderId]);
+
+  // B10: FAILED sipariş aynı siparişten yeniden ödenir; sipariş PENDING
+  // olunca ödeme ekranı mevcut akışla (token yeniden kullanılır) açılır.
+  const retryPayment = () => {
+    setRetrying(true);
+    setInitError(null);
+    startPayment
+      .mutateAsync({ orderId })
+      .then(() => orderQuery.refetch())
+      .catch((error) => setInitError(error))
+      .finally(() => setRetrying(false));
+  };
 
   useEffect(() => {
     if (orderStatus !== ORDER_STATUSES.PAID || invalidatedRef.current) return;
@@ -345,28 +434,7 @@ export function PaymentCheckout({ orderId }) {
 
   if (orderStatus === ORDER_STATUSES.PAID) {
     const items = order?.items ?? [];
-    const groups = {
-      APPOINTMENT: items.filter((item) => item.itemType === "APPOINTMENT"),
-      COURSE: items.filter((item) => item.itemType === "COURSE"),
-      SERVICE_PACKAGE: items.filter((item) => item.itemType === "SERVICE_PACKAGE"),
-      PRODUCT: items.filter((item) => item.itemType === "PRODUCT"),
-    };
-    const primaryType =
-      groups.APPOINTMENT.length > 0
-        ? "APPOINTMENT"
-        : groups.COURSE.length > 0
-          ? "COURSE"
-          : groups.SERVICE_PACKAGE.length > 0
-            ? "SERVICE_PACKAGE"
-            : "PRODUCT";
-    const resultDescription =
-      primaryType === "APPOINTMENT"
-        ? "Randevunuz onaylandı. Randevu detayları SMS ve WhatsApp üzerinden size iletilecek."
-        : primaryType === "COURSE"
-          ? "Eğitim kaydınız onaylandı. Eğitim içerikleri hesabınıza tanımlandı."
-          : primaryType === "SERVICE_PACKAGE"
-            ? "Paketiniz hesabınıza eklendi. Randevu oluştururken paketinizi kullanabilirsiniz."
-            : "Satın aldığınız içerikler hesabınıza tanımlandı.";
+    const { primaryType, description: resultDescription } = paidOrderInfo(items);
     return (
       <ResultShell>
         <CircleCheck className="size-14 text-emerald-600" />
@@ -442,35 +510,7 @@ export function PaymentCheckout({ orderId }) {
             )}
           </div>
         )}
-        <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
-          {primaryType === "APPOINTMENT" ? (
-            <Button render={<Link href="/appointments" />}>
-              <BadgeCheck className="size-4" />
-              Randevularıma Git
-            </Button>
-          ) : primaryType === "COURSE" ? (
-            <Button render={<Link href={`/egitimler/kayit-onay/${orderId}`} />}>
-              <GraduationCap className="size-4" />
-              Kayıt Onayım
-            </Button>
-          ) : primaryType === "SERVICE_PACKAGE" ? (
-            <Button render={<Link href="/dashboard/customer/paketlerim" />}>
-              <Package className="size-4" />
-              Paketlerime Git
-            </Button>
-          ) : (
-            <Button render={<Link href={`/dashboard/customer/siparislerim/${orderId}`} />}>
-              <Package className="size-4" />
-              Sipariş Detayına Git
-            </Button>
-          )}
-          <Button
-            render={<Link href="/dashboard/customer/siparislerim" />}
-            variant="outline"
-          >
-            Siparişlerime Git
-          </Button>
-        </div>
+        <OrderNextStep orderId={orderId} primaryType={primaryType} />
       </ResultShell>
     );
   }
@@ -481,9 +521,11 @@ export function PaymentCheckout({ orderId }) {
     orderStatus === ORDER_STATUSES.REFUNDED
   ) {
     const failed = orderStatus === ORDER_STATUSES.FAILED;
-    const failedPayment = (order.payments ?? []).find(
-      (item) => item.status === PAYMENT_STATUSES.FAILED
-    );
+    const refunded = orderStatus === ORDER_STATUSES.REFUNDED;
+    const failedPayment = [...(order.payments ?? [])]
+      .reverse()
+      .find((item) => item.status === PAYMENT_STATUSES.FAILED);
+    const retryError = initError ? describePaymentError(initError) : null;
 
     // P06-B02: Süresi dolduğu için iptal edilen randevu siparişi.
     if (orderStatus === ORDER_STATUSES.CANCELLED && paymentExpired) {
@@ -498,22 +540,40 @@ export function PaymentCheckout({ orderId }) {
       <ResultShell>
         <CircleAlert className="size-14 text-destructive" />
         <h1 className="font-headline-sm text-headline-sm text-primary tracking-tight">
-          {failed ? "Ödemeniz gerçekleştirilemedi" : "Sipariş tamamlanmadı"}
+          {failed
+            ? "Ödemeniz gerçekleştirilemedi"
+            : refunded
+              ? "Sipariş iade edildi"
+              : "Sipariş iptal edildi"}
         </h1>
         <p className="max-w-md text-sm text-muted-foreground">
           {failed
-            ? `Ödeme sırasında bir sorun oluştu${
-                failedPayment?.failure_message
-                  ? `: ${failedPayment.failure_message}`
-                  : ". Lütfen tekrar deneyin."
-              }`
-            : "Bu sipariş için ödeme tamamlanmadı."}
+            ? (failedPayment?.failure_message ??
+              "Lütfen kart bilgilerinizi kontrol edip tekrar deneyin.")
+            : refunded
+              ? "Bu siparişin ödemesi iade edildi. Tutarın kartınıza yansıması bankanıza göre birkaç iş günü sürebilir."
+              : "Bu sipariş iptal edildiği için ödeme alınmadı."}
         </p>
+        {retryError && (
+          <p
+            className="max-w-md text-sm font-medium text-destructive"
+            role="alert"
+          >
+            {retryError.message}
+          </p>
+        )}
         <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
-          <Button render={<Link href="/sepet" />}>
-            <CreditCard className="size-4" />
-            Sepetten Tekrar Öde
-          </Button>
+          {failed && order.canRetryPayment && (
+            <RetryPaymentButton onClick={retryPayment} pending={retrying}>
+              Tekrar Öde
+            </RetryPaymentButton>
+          )}
+          {order.canRestoreCart && (
+            <RestoreCartButton
+              orderId={orderId}
+              variant={failed && order.canRetryPayment ? "outline" : "default"}
+            />
+          )}
           <Button
             render={<Link href="/dashboard/customer/siparislerim" />}
             variant="outline"
@@ -525,7 +585,8 @@ export function PaymentCheckout({ orderId }) {
     );
   }
 
-  const errorMessage = initError ? getQueryErrorMessage(initError) : null;
+  const errorInfo = initError ? describePaymentError(initError) : null;
+  const errorMessage = errorInfo?.message ?? null;
 
   return (
     <div className="w-full flex-1 px-4 py-6">
@@ -545,16 +606,43 @@ export function PaymentCheckout({ orderId }) {
       <div className="mt-4">
         {paymentExpired ? (
           <PaymentExpired />
-        ) : errorMessage ? (
-          <div className="flex flex-col items-center gap-3 rounded-[2rem] border border-destructive/20 bg-canvas-pure px-6 py-10 text-center shadow-[0_2px_12px_rgba(92,29,36,0.03)]">
-            <CircleAlert className="size-7 text-destructive" />
-            <p className="text-sm font-medium">Ödeme başlatılamadı</p>
-            <p className="text-sm text-muted-foreground">{errorMessage}</p>
+        ) : contractsRequired ? (
+          <div
+            className="flex flex-col gap-4 rounded-[2rem] border border-border-delicate bg-canvas-pure px-6 py-8 shadow-[0_2px_12px_rgba(92,29,36,0.03)]"
+            data-testid="odeme-sozlesme-onayi"
+            id="sozlesme-onayi"
+          >
+            <p className="text-sm font-medium">
+              Ödemeye geçmeden önce sözleşmeleri okuyup onaylamanız gerekiyor.
+            </p>
+            <ContractAcceptance
+              itemTypes={(order.items ?? []).map((item) => item.itemType)}
+              onCheckedChange={setContractAccepted}
+            />
+            {errorInfo?.contractError && (
+              <p
+                className="flex items-center gap-1.5 text-xs font-medium text-destructive"
+                id="sozlesme-onayi-hata"
+                role="alert"
+              >
+                <CircleAlert className="size-3.5 shrink-0" />
+                {errorInfo.contractError}
+              </p>
+            )}
+            {errorMessage && !errorInfo?.contractError && (
+              <p className="text-sm font-medium text-destructive" role="alert">
+                {errorMessage}
+              </p>
+            )}
             <Button
-              disabled={initiating}
+              aria-describedby={
+                contractAccepted ? undefined : "sozlesme-onayi-neden"
+              }
+              className="h-11"
+              disabled={initiating || !contractAccepted}
               onClick={() => {
                 initiatedRef.current = true;
-                initiate();
+                initiate({ contract_accepted: true });
               }}
             >
               {initiating ? (
@@ -562,20 +650,101 @@ export function PaymentCheckout({ orderId }) {
               ) : (
                 <CreditCard className="size-4" />
               )}
-              Tekrar Dene
+              Sözleşmeyi Onayla ve Ödemeye Geç
             </Button>
+            {!contractAccepted && (
+              <p
+                className="text-center text-xs text-muted-foreground"
+                id="sozlesme-onayi-neden"
+              >
+                Ödemeye geçmek için önce sözleşme metinlerini onaylayın.
+              </p>
+            )}
+          </div>
+        ) : pollExpired && isPendingOrder ? (
+          <div
+            className="flex flex-col items-center gap-3 rounded-[2rem] border border-border-delicate bg-canvas-pure px-6 py-10 text-center shadow-[0_2px_12px_rgba(92,29,36,0.03)]"
+            data-testid="odeme-sayfa-suresi-doldu"
+          >
+            <Clock className="size-7 text-amber-600" />
+            <p className="text-sm font-medium">Ödeme sayfanızın süresi doldu.</p>
+            <p className="max-w-md text-sm text-muted-foreground">
+              Ödemeniz tamamlandıysa siparişiniz birkaç dakika içinde
+              onaylanır. Tamamlanmadıysa ödemeyi yeniden başlatabilirsiniz.
+            </p>
+            <div className="flex flex-wrap items-center justify-center gap-3">
+              <Button
+                disabled={initiating}
+                onClick={() => {
+                  initiatedRef.current = true;
+                  initiate();
+                }}
+              >
+                {initiating ? (
+                  <RefreshCw className="size-4 animate-spin" />
+                ) : (
+                  <CreditCard className="size-4" />
+                )}
+                Ödemeyi Yeniden Başlat
+              </Button>
+              <Button
+                render={<Link href="/dashboard/customer/siparislerim" />}
+                variant="outline"
+              >
+                Siparişlerime Git
+              </Button>
+            </div>
+          </div>
+        ) : errorMessage ? (
+          <div className="flex flex-col items-center gap-3 rounded-[2rem] border border-destructive/20 bg-canvas-pure px-6 py-10 text-center shadow-[0_2px_12px_rgba(92,29,36,0.03)]">
+            <CircleAlert className="size-7 text-destructive" />
+            <p className="text-sm font-medium">Ödeme başlatılamadı</p>
+            <p className="max-w-md text-sm text-muted-foreground" role="alert">
+              {errorMessage}
+            </p>
+            <div className="flex flex-wrap items-center justify-center gap-3">
+              {!errorInfo?.couponError && (
+                <Button
+                  disabled={initiating}
+                  onClick={() => {
+                    initiatedRef.current = true;
+                    initiate();
+                  }}
+                >
+                  {initiating ? (
+                    <RefreshCw className="size-4 animate-spin" />
+                  ) : (
+                    <CreditCard className="size-4" />
+                  )}
+                  Tekrar Dene
+                </Button>
+              )}
+              {(errorInfo?.couponError || errorInfo?.stockError) &&
+                order.canRestoreCart && <RestoreCartButton orderId={orderId} />}
+              <Button
+                render={<Link href="/dashboard/customer/siparislerim" />}
+                variant="outline"
+              >
+                Siparişlerime Git
+              </Button>
+            </div>
           </div>
         ) : initiating || !iframeUrl ? (
           <PaymentProcessing />
         ) : (
-          <div className="overflow-hidden rounded-[2rem] border border-border-delicate bg-canvas-pure shadow-[0_8px_32px_rgba(92,29,36,0.06)]">
-            <iframe
-              allow="payment"
-              className="h-[600px] w-full border-0 sm:h-[720px]"
-              src={iframeUrl}
-              title="Güvenli ödeme ekranı"
-            />
-          </div>
+          <>
+            <div className="overflow-hidden rounded-[2rem] border border-border-delicate bg-canvas-pure shadow-[0_8px_32px_rgba(92,29,36,0.06)]">
+              <iframe
+                allow="payment"
+                className="h-[600px] w-full border-0 sm:h-[720px]"
+                src={iframeUrl}
+                title="Güvenli ödeme ekranı"
+              />
+            </div>
+            <p className="mt-3 text-center text-xs text-muted-foreground">
+              Ödemeniz PayTR altyapısıyla 3D Secure ile alınır.
+            </p>
+          </>
         )}
       </div>
     </div>

@@ -91,23 +91,67 @@ function VariationFormDialog({ product, variation, open, onOpenChange }) {
     return initial;
   });
   const [skuError, setSkuError] = useState("");
+  const [fieldErrors, setFieldErrors] = useState({});
 
   const selectedOptionIds = useMemo(
     () => Object.values(selectedIds).flat().filter((id) => id != null),
     [selectedIds]
   );
 
+  // 422 alan hatalarını ilgili input altına yansıtır.
+  const handleApiError = (error, title) => {
+    const errors = error instanceof ApiError ? (error.errors ?? {}) : {};
+    const first = (key) => {
+      const value = errors[key];
+      return Array.isArray(value) ? value[0] : value;
+    };
+    const next = {
+      price: first("price"),
+      discount_price: first("discount_price"),
+      stock: first("stock"),
+      option_ids: first("option_ids") ?? first("options"),
+    };
+    const hasFieldError = Object.values(next).some(Boolean) || Boolean(first("sku"));
+    if (first("sku")) setSkuError(first("sku"));
+    setFieldErrors(next);
+    toast.add({
+      title,
+      description: hasFieldError
+        ? "Kırmızı ile işaretlenen alanları kontrol edin."
+        : getErrorMessage(error),
+      type: "error",
+    });
+  };
+
   const handleSubmit = (event) => {
     event.preventDefault();
     const trimmedSku = sku.trim();
+    const nextErrors = {};
     if (!trimmedSku) {
       setSkuError("SKU zorunludur");
+      nextErrors.sku = true;
+    }
+    const trimmedPrice = price.trim();
+    if (trimmedPrice === "") {
+      nextErrors.price = "Fiyat zorunludur";
+    } else if (!Number.isFinite(Number(trimmedPrice))) {
+      nextErrors.price = "Geçerli bir fiyat girin";
+    } else if (Number(trimmedPrice) <= 0) {
+      nextErrors.price = "Fiyat 0 TL'den büyük olmalıdır";
+    }
+    if (discountPrice !== "" && Number(discountPrice) <= 0) {
+      nextErrors.discount_price = "İndirimli fiyat 0 TL'den büyük olmalıdır";
+    }
+    if (nextErrors.sku || nextErrors.price || nextErrors.discount_price) {
+      delete nextErrors.sku;
+      setFieldErrors(nextErrors);
       return;
     }
+    setFieldErrors({});
 
     const payload = {
       sku: trimmedSku,
-      price: price === "" ? 0 : Number(price),
+      price: Number(trimmedPrice),
       discount_price: discountPrice === "" ? null : Number(discountPrice),
       stock: stock === "" ? 0 : Number(stock),
       is_active: isActive,
@@ -123,13 +167,7 @@ function VariationFormDialog({ product, variation, open, onOpenChange }) {
             toast.add({ title: "Varyasyon güncellendi", type: "success" });
             onOpenChange(false);
           },
-          onError: (error) => {
-            toast.add({
-              title: "Varyasyon güncellenemedi",
-              description: getErrorMessage(error),
-              type: "error",
-            });
-          },
+          onError: (error) => handleApiError(error, "Varyasyon güncellenemedi"),
         }
       );
       return;
@@ -140,13 +178,7 @@ function VariationFormDialog({ product, variation, open, onOpenChange }) {
         toast.add({ title: "Varyasyon eklendi", type: "success" });
         onOpenChange(false);
       },
-      onError: (error) => {
-        toast.add({
-          title: "Varyasyon eklenemedi",
-          description: getErrorMessage(error),
-          type: "error",
-        });
-      },
+      onError: (error) => handleApiError(error, "Varyasyon eklenemedi"),
     });
   };
 
@@ -183,6 +215,11 @@ function VariationFormDialog({ product, variation, open, onOpenChange }) {
           {hasFields && (
             <div className="flex flex-col gap-3">
               <Label>Seçenekler</Label>
+              {fieldErrors.option_ids && (
+                <p className="text-xs text-destructive">
+                  {fieldErrors.option_ids}
+                </p>
+              )}
               {optionBasedFields.map((field) => (
                 <div className="flex flex-col gap-1.5" key={field.id}>
                   <p className="text-xs font-medium text-muted-foreground">
@@ -217,6 +254,7 @@ function VariationFormDialog({ product, variation, open, onOpenChange }) {
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="variation_sku">SKU</Label>
             <Input
+              aria-invalid={Boolean(skuError)}
               id="variation_sku"
               onChange={(event) => {
                 setSku(event.target.value);
@@ -234,41 +272,64 @@ function VariationFormDialog({ product, variation, open, onOpenChange }) {
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="variation_price">Fiyat (TL)</Label>
               <Input
+                aria-invalid={Boolean(fieldErrors.price)}
                 id="variation_price"
                 inputMode="decimal"
-                min="0"
-                onChange={(event) => setPrice(event.target.value)}
+                min="0.01"
+                onChange={(event) => {
+                  setPrice(event.target.value);
+                  setFieldErrors((c) => ({ ...c, price: undefined }));
+                }}
                 step="0.01"
                 type="number"
                 value={price}
               />
+              {fieldErrors.price && (
+                <p className="text-xs text-destructive">{fieldErrors.price}</p>
+              )}
             </div>
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="variation_discount_price">
                 İndirimli Fiyat (TL)
               </Label>
               <Input
+                aria-invalid={Boolean(fieldErrors.discount_price)}
                 id="variation_discount_price"
                 inputMode="decimal"
                 min="0"
-                onChange={(event) => setDiscountPrice(event.target.value)}
+                onChange={(event) => {
+                  setDiscountPrice(event.target.value);
+                  setFieldErrors((c) => ({ ...c, discount_price: undefined }));
+                }}
                 placeholder="Boş bırakılırsa indirim yok"
                 step="0.01"
                 type="number"
                 value={discountPrice}
               />
+              {fieldErrors.discount_price && (
+                <p className="text-xs text-destructive">
+                  {fieldErrors.discount_price}
+                </p>
+              )}
             </div>
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="variation_stock">Stok</Label>
               <Input
+                aria-invalid={Boolean(fieldErrors.stock)}
                 id="variation_stock"
                 inputMode="numeric"
                 min="0"
-                onChange={(event) => setStock(event.target.value)}
+                onChange={(event) => {
+                  setStock(event.target.value);
+                  setFieldErrors((c) => ({ ...c, stock: undefined }));
+                }}
                 step="1"
                 type="number"
                 value={stock}
               />
+              {fieldErrors.stock && (
+                <p className="text-xs text-destructive">{fieldErrors.stock}</p>
+              )}
             </div>
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="variation_sort_order">Sıra</Label>
@@ -317,6 +378,12 @@ function VariationFormDialog({ product, variation, open, onOpenChange }) {
   );
 }
 
+function selectFieldsOf(optionBasedFields) {
+  return optionBasedFields.filter(
+    (field) => field.type === PRODUCT_FIELD_TYPES.SELECT
+  );
+}
+
 function buildCombinations(optionBasedFields) {
   let combinations = [[]];
 
@@ -335,12 +402,16 @@ function buildCombinations(optionBasedFields) {
   return combinations.filter((combination) => combination.length > 0);
 }
 
-function combinationSku(combination) {
-  return combination
-    .map((option) => option.label.trim())
+function combinationSku(product, combination) {
+  const base = String(product.slug || product.title || "")
+    .toLocaleUpperCase("tr")
+    .replace(/[^A-Z0-9ÇĞİÖŞÜ]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+  const labels = combination
+    .map((option) => option.label.trim().toLocaleUpperCase("tr"))
     .filter(Boolean)
-    .join("-")
-    .slice(0, 100);
+    .join("-");
+  return [base, labels].filter(Boolean).join("-").slice(0, 100);
 }
 
 export function ProductVariations({ product }) {
@@ -350,6 +421,7 @@ export function ProductVariations({ product }) {
     product.price != null ? String(product.price) : ""
   );
   const [generatorStock, setGeneratorStock] = useState("0");
+  const [generatorPriceError, setGeneratorPriceError] = useState("");
   const [generating, setGenerating] = useState(false);
   const [generatorOpen, setGeneratorOpen] = useState(false);
 
@@ -366,12 +438,26 @@ export function ProductVariations({ product }) {
   );
 
   const variations = product.variations ?? [];
+  const selectFields = useMemo(
+    () => selectFieldsOf(optionBasedFields),
+    [optionBasedFields]
+  );
+  // Kombinasyon karşılaştırması yalnız SELECT alanlarının seçenekleriyle yapılır.
+  const selectOptionIds = new Set(
+    selectFields.flatMap((field) => (field.options ?? []).map((o) => o.id))
+  );
   const existingSets = new Set(
-    variations.map((variation) => variationOptionIds(variation))
+    variations.map((variation) =>
+      variationOptionIds({
+        options: (variation.options ?? []).filter((o) =>
+          selectOptionIds.has(o.id)
+        ),
+      })
+    )
   );
 
   const missingCombinations = useMemo(() => {
-    const combinations = buildCombinations(optionBasedFields);
+    const combinations = buildCombinations(selectFields);
     return combinations.filter((combination) => {
       const ids = combination
         .map((option) => option.id)
@@ -380,23 +466,38 @@ export function ProductVariations({ product }) {
       return !existingSets.has(ids);
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [optionBasedFields, variations]);
+  }, [selectFields, variations]);
 
   const hasFields = optionBasedFields.length > 0;
 
   const handleGenerate = async () => {
     if (missingCombinations.length === 0) return;
-    setGenerating(true);
 
-    const price = generatorPrice === "" ? 0 : Number(generatorPrice);
+    const priceValue = generatorPrice.trim();
+    if (
+      priceValue === "" ||
+      !Number.isFinite(Number(priceValue)) ||
+      Number(priceValue) <= 0
+    ) {
+      setGeneratorPriceError(
+        priceValue === ""
+          ? "Varyasyon fiyatı zorunludur."
+          : "Fiyat 0 TL'den büyük olmalıdır"
+      );
+      return;
+    }
+    setGeneratorPriceError("");
+    setGenerating(true);
+    const price = Number(priceValue);
     const stock = generatorStock === "" ? 0 : Number(generatorStock);
     let created = 0;
     let failed = 0;
+    let firstError = "";
 
     for (const combination of missingCombinations) {
       try {
         await create.mutateAsync({
-          sku: combinationSku(combination),
+          sku: combinationSku(product, combination),
           price,
           discount_price: null,
           stock,
@@ -405,8 +506,13 @@ export function ProductVariations({ product }) {
           option_ids: combination.map((option) => option.id),
         });
         created += 1;
-      } catch {
+      } catch (error) {
         failed += 1;
+        if (!firstError) {
+          const errs = error instanceof ApiError ? (error.errors ?? {}) : {};
+          const skuMsg = Array.isArray(errs.sku) ? errs.sku[0] : errs.sku;
+          firstError = skuMsg || getErrorMessage(error);
+        }
       }
     }
 
@@ -422,7 +528,7 @@ export function ProductVariations({ product }) {
     if (failed > 0) {
       toast.add({
         title: `${failed} varyasyon oluşturulamadı`,
-        description: "SKU çakışması olabilir, kontrol edin",
+        description: firstError || "SKU çakışması olabilir, kontrol edin",
         type: "error",
       });
     }
@@ -562,21 +668,29 @@ export function ProductVariations({ product }) {
             <DialogDescription>
               {missingCombinations.length} eksik varyasyon kombinasyonu
               bulunuyor. Üretilecek varyasyonlara aşağıdaki fiyat ve stok
-              uygulanır.
+              uygulanır. Kombinasyonlar yalnız Seçim (açılır liste) alanlarından
+              üretilir.
             </DialogDescription>
           </DialogHeader>
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="generator_price">Fiyat (TL)</Label>
               <Input
+                aria-invalid={Boolean(generatorPriceError)}
                 id="generator_price"
                 inputMode="decimal"
-                min="0"
-                onChange={(event) => setGeneratorPrice(event.target.value)}
+                min="0.01"
+                onChange={(event) => {
+                  setGeneratorPrice(event.target.value);
+                  setGeneratorPriceError("");
+                }}
                 step="0.01"
                 type="number"
                 value={generatorPrice}
               />
+              {generatorPriceError && (
+                <p className="text-xs text-destructive">{generatorPriceError}</p>
+              )}
             </div>
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="generator_stock">Stok</Label>

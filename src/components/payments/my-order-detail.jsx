@@ -39,6 +39,7 @@ import {
   ORDER_STATUS_MESSAGES,
   OrderStatusPill,
 } from "@/components/payments/customer-order-ui";
+import { RestoreCartButton } from "@/components/payments/order-recovery-actions";
 import { formatDateTimeTr, formatPrice } from "@/lib/format";
 import { getQueryErrorMessage } from "@/lib/query-errors";
 import { api, ApiError } from "@/lib/api";
@@ -309,15 +310,21 @@ export function MyOrderDetail({ orderId }) {
             #{order.orderNo} · {formatDateTimeTr(order.createdAt)}
           </p>
         </div>
-        {isPending && (
-          <Link
-            className="inline-flex items-center gap-2 rounded-xl bg-primary px-6 py-3 font-label-lg text-label-lg font-semibold text-on-primary shadow-md transition-colors hover:bg-burgundy-light"
-            href={`/odeme/${order.id}`}
-          >
-            <CreditCard className="size-4" />
-            Ödemeyi Tamamla
-          </Link>
-        )}
+        <div className="flex flex-wrap items-center gap-3">
+          {(isPending ||
+            (order.status === ORDER_STATUSES.FAILED && order.canRetryPayment)) && (
+            <Link
+              className="inline-flex items-center gap-2 rounded-xl bg-primary px-6 py-3 font-label-lg text-label-lg font-semibold text-on-primary shadow-md transition-colors hover:bg-burgundy-light"
+              href={`/odeme/${order.id}`}
+            >
+              <CreditCard className="size-4" />
+              {isPending ? "Ödemeyi Tamamla" : "Tekrar Öde"}
+            </Link>
+          )}
+          {order.canRestoreCart && (
+            <RestoreCartButton orderId={order.id} />
+          )}
+        </div>
       </div>
 
       {ORDER_STATUS_MESSAGES[order.status] && (

@@ -18,6 +18,8 @@ import {
   siteModalSecondaryButton,
 } from "@/components/ui/site-modal";
 import { PhoneInput } from "@/components/phone-input";
+import { cleanAddressPhone } from "@/lib/addresses";
+import { TR_PROVINCES, isTurkey } from "@/lib/tr-locations";
 import { ADDRESS_TYPES } from "@/lib/customers";
 import { cn } from "@/lib/utils";
 
@@ -139,6 +141,9 @@ export function SiteAddressFormDialog({
   const addressType = useWatch({ control: form.control, name: "address_type" });
   const corporate = useWatch({ control: form.control, name: "corporate" });
   const title = useWatch({ control: form.control, name: "title" });
+  const countryValue = useWatch({ control: form.control, name: "country" });
+  const cityValue = useWatch({ control: form.control, name: "city" });
+  const turkey = isTurkey(countryValue);
   const isBilling = addressType !== ADDRESS_TYPES.SHIPPING;
   const isEdit = Boolean(initialValues?.id);
 
@@ -148,6 +153,7 @@ export function SiteAddressFormDialog({
     onSave(
       {
         ...rest,
+        phone: cleanAddressPhone(values.phone),
         company_name: keepCorporate ? values.company_name : "",
         tax_office: keepCorporate ? values.tax_office : "",
         tax_number: keepCorporate ? values.tax_number : "",
@@ -293,7 +299,21 @@ export function SiteAddressFormDialog({
           <SectionTitle>Adres</SectionTitle>
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <Field error={errors.city?.message} htmlFor={`${formId}-city`} label="İl">
-              <input {...field("city")} autoComplete="address-level1" placeholder="İstanbul" />
+              {turkey ? (
+                <select {...field("city")} autoComplete="address-level1">
+                  <option value="">İl seçin</option>
+                  {cityValue && !TR_PROVINCES.includes(cityValue) && (
+                    <option value={cityValue}>{cityValue}</option>
+                  )}
+                  {TR_PROVINCES.map((province) => (
+                    <option key={province} value={province}>
+                      {province}
+                    </option>
+                  ))}
+                </select>
+              ) : (
+                <input {...field("city")} autoComplete="address-level1" placeholder="İstanbul" />
+              )}
             </Field>
             <Field error={errors.district?.message} htmlFor={`${formId}-district`} label="İlçe">
               <input {...field("district")} autoComplete="address-level2" placeholder="Kadıköy" />

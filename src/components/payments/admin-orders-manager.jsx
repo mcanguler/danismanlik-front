@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { CircleAlert, LoaderCircle, Plus, ReceiptText, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -61,19 +62,35 @@ export function AdminOrdersManager() {
       page: typeof next === "function" ? next(current.page) : next,
     }));
 
+  const rangeInvalid = Boolean(
+    filters.created_from &&
+      filters.created_to &&
+      filters.created_to < filters.created_from
+  );
+
   const query = useAdminOrdersQuery({
     search: filters.search,
     status: filters.status,
     created_from: filters.created_from,
     created_to: filters.created_to,
     page,
-  });
+  }, { enabled: !rangeInvalid });
   const orders = query.data?.items ?? [];
   const meta = query.data?.meta;
 
   const updateFilter = (key, value) => {
     setUrlState((current) => ({ ...current, [key]: value, page: 1 }));
   };
+
+  // Arama 300 ms bekletilir (her tuş vuruşunda istek atılmaz).
+  const [searchInput, setSearchInput] = useState(filters.search);
+  useEffect(() => {
+    if (searchInput === filters.search) return undefined;
+    const timer = setTimeout(() => {
+      setUrlState((current) => ({ ...current, search: searchInput, page: 1 }));
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [searchInput, filters.search, setUrlState]);
 
   return (
     <div className="w-full flex-1 px-4 py-6">
@@ -98,10 +115,10 @@ export function AdminOrdersManager() {
           <Search className="absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
           <Input
             className="w-64 pl-8"
-            onChange={(event) => updateFilter("search", event.target.value)}
+            onChange={(event) => setSearchInput(event.target.value)}
             placeholder="Sipariş no, müşteri, telefon veya e-posta ara"
             type="text"
-            value={filters.search}
+            value={searchInput}
           />
         </div>
         <select
@@ -121,6 +138,7 @@ export function AdminOrdersManager() {
         <Input
           aria-label="Başlangıç tarihi"
           className="w-40"
+          max={filters.created_to || undefined}
           onChange={(event) => updateFilter("created_from", event.target.value)}
           type="date"
           value={filters.created_from}
@@ -128,11 +146,21 @@ export function AdminOrdersManager() {
         <Input
           aria-label="Bitiş tarihi"
           className="w-40"
+          min={filters.created_from || undefined}
           onChange={(event) => updateFilter("created_to", event.target.value)}
           type="date"
           value={filters.created_to}
         />
       </div>
+      {rangeInvalid && (
+        <p
+          className="mt-2 text-sm text-destructive"
+          data-testid="tarih-araligi-hata"
+          role="alert"
+        >
+          Bitiş tarihi başlangıç tarihinden önce olamaz.
+        </p>
+      )}
 
       <div className="mt-4">
         {query.isPending && (

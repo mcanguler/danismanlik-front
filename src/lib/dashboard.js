@@ -113,6 +113,13 @@ export function normalizeAdminDashboard(payload) {
       email: customer?.email ?? "",
       createdAt: customer?.created_at ?? null,
     })),
+    warnings: asArray(data.warnings)
+      .filter((warning) => warning && typeof warning === "object")
+      .map((warning) => ({
+        code: warning.code ?? "",
+        message: warning.message ?? "",
+      }))
+      .filter((warning) => warning.message),
     alerts: {
       pendingAppointments: Number(alerts.pending_appointments ?? 0),
       failedPayments: Number(alerts.failed_payments ?? 0),
@@ -123,6 +130,12 @@ export function normalizeAdminDashboard(payload) {
         id: product?.id ?? null,
         title: product?.title ?? "",
         stock: Number(product?.stock ?? 0),
+        lowVariations: asArray(product?.low_variations).map((variation) => ({
+          id: variation?.id ?? null,
+          sku: variation?.sku ?? "",
+          label: variation?.label ?? "",
+          stock: Number(variation?.stock ?? 0),
+        })),
       })),
     },
   };

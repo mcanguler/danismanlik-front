@@ -403,8 +403,15 @@ export const api = {
   createOrder(token, payload) {
     return request("/v1/orders", { method: "POST", body: payload, token });
   },
-  createOrderPayment(token, orderId) {
+  createOrderPayment(token, orderId, payload) {
     return request(`/v1/orders/${orderId}/payments`, {
+      method: "POST",
+      token,
+      ...(payload ? { body: payload } : {}),
+    });
+  },
+  restoreOrderToCart(token, orderId) {
+    return request(`/v1/orders/${orderId}/restore-cart`, {
       method: "POST",
       token,
     });
@@ -695,6 +702,19 @@ export const api = {
   },
   deleteProductField(token, id) {
     return request(`/v1/product-fields/${id}`, { method: "DELETE", token });
+  },
+  // Silmeden önce etkilenecek varyasyonları döndürür (dry_run).
+  previewDeleteProductField(token, id) {
+    return request(`/v1/product-fields/${id}?dry_run=1`, {
+      method: "DELETE",
+      token,
+    });
+  },
+  previewDeleteProductFieldOption(token, id) {
+    return request(`/v1/product-field-options/${id}?dry_run=1`, {
+      method: "DELETE",
+      token,
+    });
   },
   createProductFieldOption(token, fieldId, payload) {
     return request(`/v1/product-fields/${fieldId}/options`, {

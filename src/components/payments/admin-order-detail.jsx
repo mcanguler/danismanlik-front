@@ -7,6 +7,16 @@ import {
   LoaderCircle,
   ShieldCheck,
 } from "lucide-react";
+import { useQueryClient } from "@tanstack/react-query";
+import {
+  SiteModal,
+  siteModalSecondaryButton,
+} from "@/components/ui/site-modal";
+import {
+  ContractContent,
+  formatContractTitle,
+} from "@/components/contract/contract-acceptance";
+import { useOrderContractsQuery } from "@/lib/contracts";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
@@ -24,6 +34,7 @@ import {
   ORDER_STATUS_LABELS,
   PAYMENT_STATUS_BADGE_CLASSES,
   PAYMENT_STATUS_LABELS,
+  adminOrdersQueryKey,
   latestPayment,
   useAdminOrderQuery,
   useAdminUpdateOrderStatus,
@@ -53,6 +64,7 @@ const STATUS_ACTION_DESCRIPTIONS = {
 
 function StatusChangeCard({ order }) {
   const updateStatus = useAdminUpdateOrderStatus();
+  const queryClient = useQueryClient();
   const [pendingStatus, setPendingStatus] = useState(null);
 
   const allowed = ALLOWED_ORDER_STATUS_TRANSITIONS[order.status] ?? [];
@@ -64,6 +76,11 @@ function StatusChangeCard({ order }) {
       { id: order.id, status: pendingStatus },
       {
         onSuccess: (updated) => {
+          // Etiket eski kalmasın: yanıtı hemen detay önbelleğine yaz.
+          queryClient.setQueryData(
+            [...adminOrdersQueryKey, "detail", String(order.id)],
+            updated
+          );
           toast.add({
             title: "Durum güncellendi",
             description: `Sipariş durumu: ${
@@ -307,13 +324,43 @@ export function AdminOrderDetail({ orderId }) {
             />
             <DetailRow label="Para Birimi" value={order.currency} />
             <DetailRow
+              label="Ara Toplam"
+              value={formatPrice(order.subtotalAmount)}
+            />
+            {order.couponCode && (
+              <DetailRow label="Kupon" value={order.couponCode} />
+            )}
+            {order.discountAmount > 0 && (
+              <DetailRow
+                label="İndirim"
+                value={`-${formatPrice(order.discountAmount)}`}
+              />
+            )}
+            <DetailRow
               label="Toplam Tutar"
               value={formatPrice(order.totalAmount)}
             />
           </CardContent>
         </Card>
 
+        {order.refundRequired && (
+          <div
+            className="flex items-start gap-2 rounded-xl border border-destructive/30 bg-destructive/5 px-4 py-3 text-sm text-destructive"
+            data-testid="iade-gerekiyor"
+            role="alert"
+          >
+            <CircleAlert className="mt-0.5 size-4 shrink-0" />
+            <span>
+              <strong>İade gerekiyor.</strong> Bu sipariş için ek bir ödeme
+              alındı ya da ödeme alınmasına rağmen ürün stokta kalmadı. İadeyi
+              PayTR panelinden elle yapın.
+            </span>
+          </div>
+        )}
+
         <OrderAddressesCard order={order} />
+
+        <OrderContractsCard orderId={order.id} />
 
         <Card>
           <CardHeader>
@@ -363,6 +410,12 @@ export function AdminOrderDetail({ orderId }) {
                       <p className="text-sm font-medium">
                         {formatPrice(payment.amount)}
                       </p>
+                      <Link
+                        className="text-xs font-medium text-primary underline underline-offset-2"
+                        href={`/dashboard/admin/odemeler/${payment.id}`}
+                      >
+                        Ödeme detayı
+                      </Link>
                     </div>
                     <span
                       className={cn(
@@ -423,6 +476,83 @@ function OrderAddressesCard({ order }) {
           </div>
         ))}
       </CardContent>
+    </Card>
+  );
+}
+
+/** Siparişe kaydedilen sözleşme kopyaları (başlık, sürüm, kabul tarihi/IP). */
+function OrderContractsCard({ orderId }) {
+  const query = useOrderContractsQuery(orderId);
+  const contracts = query.data ?? [];
+  const [openId, setOpenId] = useState(null);
+  const open = contracts.find((item) => item.id === openId) ?? null;
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Sözleşmeler</CardTitle>
+      </CardHeader>
+      <CardContent>
+        {query.isPending ? (
+          <div className="flex justify-center py-4">
+            <LoaderCircle className="size-5 animate-spin text-muted-foreground" />
+          </div>
+        ) : query.isError || contracts.length === 0 ? (
+          <p className="py-2 text-sm text-muted-foreground">
+            Bu siparişe kaydedilmiş sözleşme yok.
+          </p>
+        ) : (
+          <div className="divide-y">
+            {contracts.map((contract) => (
+              <div
+                className="flex flex-wrap items-center justify-between gap-3 py-3"
+                key={contract.id}
+              >
+                <div className="min-w-0">
+                  <p className="text-sm font-medium">
+                    {formatContractTitle(contract.title)}
+                  </p>
+                  <p className="text-xs text-muted-foreground">
+                    {contract.version ? `Sürüm ${contract.version}` : "Sürüm —"}
+                    {contract.accepted_at
+                      ? ` · Kabul: ${formatDateTimeTr(contract.accepted_at)}`
+                      : ""}
+                    {contract.accepted_ip ? ` · IP: ${contract.accepted_ip}` : ""}
+                  </p>
+                </div>
+                <Button
+                  onClick={() => setOpenId(contract.id)}
+                  size="sm"
+                  type="button"
+                  variant="outline"
+                >
+                  Görüntüle
+                </Button>
+              </div>
+            ))}
+          </div>
+        )}
+      </CardContent>
+      <SiteModal
+        description={open?.version ? `Sürüm ${open.version}` : undefined}
+        footer={
+          <button
+            className={siteModalSecondaryButton}
+            onClick={() => setOpenId(null)}
+            type="button"
+          >
+            Kapat
+          </button>
+        }
+        onOpenChange={(value) => {
+          if (!value) setOpenId(null);
+        }}
+        open={Boolean(open)}
+        size="xl"
+        title={formatContractTitle(open?.title)}
+      >
+        <ContractContent className="text-sm" content={open?.content} />
+      </SiteModal>
     </Card>
   );
 }

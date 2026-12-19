@@ -31,10 +31,11 @@ import {
 } from "@/components/ui/alert-dialog";
 import { ApiError } from "@/lib/api";
 import { toast } from "@/components/ui/toast";
-import { StatusBadge } from "@/components/ui/status-badge";
+import { cn } from "@/lib/utils";
 import { formatPrice } from "@/lib/format";
 import {
   COUPON_TYPE_LABELS,
+  couponDisplayStatus,
   useAdminCouponsQuery,
   useDeleteCoupon,
 } from "@/lib/coupons";
@@ -56,7 +57,29 @@ function couponUsageLabel(coupon) {
     coupon.usageLimit !== null && coupon.usageLimit !== undefined
       ? ` / ${coupon.usageLimit}`
       : "";
-  return `${coupon.usageCount}${limit}`;
+  const reserved =
+    coupon.reservedCount > 0
+      ? ` (+${coupon.reservedCount} ödeme bekliyor)`
+      : "";
+  return `${coupon.usageCount}${limit}${reserved}`;
+}
+
+function CouponStatusBadge({ coupon }) {
+  const status = couponDisplayStatus(coupon);
+  return (
+    <span
+      className={cn(
+        "inline-flex shrink-0 items-center rounded-full px-2.5 py-0.5 text-xs font-medium",
+        status.tone === "success" &&
+          "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400",
+        status.tone === "warning" &&
+          "bg-amber-500/10 text-amber-600 dark:text-amber-400",
+        status.tone === "muted" && "bg-muted text-muted-foreground"
+      )}
+    >
+      {status.label}
+    </span>
+  );
 }
 
 export function CouponsManager() {
@@ -174,7 +197,7 @@ export function CouponsManager() {
                         {formatPrice(coupon.minimumAmount) ?? "—"}
                       </TableCell>
                       <TableCell>
-                        <StatusBadge active={coupon.isActive} />
+                        <CouponStatusBadge coupon={coupon} />
                       </TableCell>
                       <TableCell className="pr-4">
                         <div className="flex items-center justify-end gap-1">
@@ -220,7 +243,7 @@ export function CouponsManager() {
                         {couponValueLabel(coupon)}
                       </p>
                     </div>
-                    <StatusBadge active={coupon.isActive} />
+                    <CouponStatusBadge coupon={coupon} />
                   </div>
                   <div className="mt-3 flex items-center justify-between gap-2">
                     <p className="text-xs text-muted-foreground">

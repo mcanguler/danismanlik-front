@@ -80,13 +80,13 @@ const KPI_CARDS = [
   },
   {
     key: "pendingOrders",
-    label: "Bekleyen Siparişler",
+    label: "Ödeme Bekleyen Siparişler",
     icon: PackageOpen,
     kind: "count",
   },
   {
     key: "pendingPayments",
-    label: "Bekleyen Ödemeler",
+    label: "Açık Ödeme Denemeleri",
     icon: ReceiptText,
     kind: "count",
   },
@@ -709,7 +709,7 @@ function AlertsCard({ alerts }) {
                       Düşük stoklu ürünler
                     </span>
                     <span className="pl-6 text-xs text-muted-foreground">
-                      Stok ≤ {alerts.lowStockThreshold} olan fiziksel ürünler
+                      Stoku {alerts.lowStockThreshold} veya altına düşen fiziksel ürünler ve varyasyonlar
                     </span>
                   </span>
                   <span className="rounded-full bg-primary-container px-2.5 py-0.5 text-xs font-semibold text-on-primary">
@@ -725,6 +725,14 @@ function AlertsCard({ alerts }) {
                       >
                         <span className="min-w-0 truncate text-on-surface underline-offset-2 hover:underline">
                           {product.title}
+                          {product.lowVariations.length > 0 && (
+                            <span className="text-muted-foreground">
+                              {" · "}
+                              {product.lowVariations
+                                .map((v) => `${v.label || v.sku}: ${v.stock}`)
+                                .join(", ")}
+                            </span>
+                          )}
                         </span>
                         <span className="shrink-0 rounded-full bg-destructive/10 px-2.5 py-0.5 text-xs font-semibold text-destructive">
                           Stok: {product.stock}
@@ -920,6 +928,24 @@ export function AdminDashboard() {
       </div>
 
       <div className="flex flex-col gap-4 lg:gap-6">
+        {data.warnings?.length > 0 && (
+          <div
+            className="flex flex-col gap-2 rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-sm"
+            data-testid="pano-uyarilari"
+            role="alert"
+          >
+            {data.warnings.map((warning) => (
+              <p
+                className="flex items-start gap-2 text-on-surface"
+                data-warning-code={warning.code}
+                key={warning.code || warning.message}
+              >
+                <CircleAlert className="mt-0.5 size-4 shrink-0 text-amber-600" />
+                <span>{warning.message}</span>
+              </p>
+            ))}
+          </div>
+        )}
         <KpiSection stats={data.stats} />
         <div className="grid grid-cols-1 items-stretch gap-4 lg:grid-cols-5">
           <div className="flex lg:col-span-3 [&>*]:flex-1">

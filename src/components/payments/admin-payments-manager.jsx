@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { CircleAlert, CreditCard, LoaderCircle, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -15,6 +16,7 @@ import {
 import {
   PAYMENT_STATUS_BADGE_CLASSES,
   PAYMENT_STATUS_LABELS,
+  paymentTypeLabel,
   useAdminPaymentsQuery,
 } from "@/lib/orders";
 import { formatAmount, formatDateTimeTr } from "@/lib/format";
@@ -53,19 +55,35 @@ export function AdminPaymentsManager() {
       page: typeof next === "function" ? next(current.page) : next,
     }));
 
+  const rangeInvalid = Boolean(
+    filters.created_from &&
+      filters.created_to &&
+      filters.created_to < filters.created_from
+  );
+
   const query = useAdminPaymentsQuery({
     search: filters.search,
     status: filters.status,
     created_from: filters.created_from,
     created_to: filters.created_to,
     page,
-  });
+  }, { enabled: !rangeInvalid });
   const payments = query.data?.items ?? [];
   const meta = query.data?.meta;
 
   const updateFilter = (key, value) => {
     setUrlState((current) => ({ ...current, [key]: value, page: 1 }));
   };
+
+  // Arama 300 ms bekletilir (her tuş vuruşunda istek atılmaz).
+  const [searchInput, setSearchInput] = useState(filters.search);
+  useEffect(() => {
+    if (searchInput === filters.search) return undefined;
+    const timer = setTimeout(() => {
+      setUrlState((current) => ({ ...current, search: searchInput, page: 1 }));
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [searchInput, filters.search, setUrlState]);
 
   return (
     <div className="w-full flex-1 px-4 py-6">
@@ -83,10 +101,10 @@ export function AdminPaymentsManager() {
           <Search className="absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
           <Input
             className="w-64 pl-8"
-            onChange={(event) => updateFilter("search", event.target.value)}
+            onChange={(event) => setSearchInput(event.target.value)}
             placeholder="Merchant OID veya müşteri ara"
             type="text"
-            value={filters.search}
+            value={searchInput}
           />
         </div>
         <select
@@ -104,6 +122,7 @@ export function AdminPaymentsManager() {
         <Input
           aria-label="Başlangıç tarihi"
           className="w-40"
+          max={filters.created_to || undefined}
           onChange={(event) => updateFilter("created_from", event.target.value)}
           type="date"
           value={filters.created_from}
@@ -111,11 +130,21 @@ export function AdminPaymentsManager() {
         <Input
           aria-label="Bitiş tarihi"
           className="w-40"
+          min={filters.created_from || undefined}
           onChange={(event) => updateFilter("created_to", event.target.value)}
           type="date"
           value={filters.created_to}
         />
       </div>
+      {rangeInvalid && (
+        <p
+          className="mt-2 text-sm text-destructive"
+          data-testid="tarih-araligi-hata"
+          role="alert"
+        >
+          Bitiş tarihi başlangıç tarihinden önce olamaz.
+        </p>
+      )}
 
       <div className="mt-4">
         {query.isPending && (
@@ -182,7 +211,7 @@ export function AdminPaymentsManager() {
                         {payment.provider}
                       </TableCell>
                       <TableCell className="text-sm text-muted-foreground">
-                        {payment.paymentType ?? "—"}
+                        {paymentTypeLabel(payment.paymentType) ?? "—"}
                       </TableCell>
                       <TableCell>
                         <PaymentStatusBadge status={payment.status} />
@@ -219,7 +248,7 @@ export function AdminPaymentsManager() {
                       {formatAmount(payment.amount, payment.currency) ?? "—"}
                     </span>
                     <span>{payment.provider}</span>
-                    <span>{payment.paymentType ?? "—"}</span>
+                    <span>{paymentTypeLabel(payment.paymentType) ?? "—"}</span>
                     <span>{formatDateTimeTr(payment.createdAt)}</span>
                   </div>
                 </Link>

@@ -44,7 +44,30 @@ function discountRate(product) {
   return Math.round(((price - effective) / price) * 100);
 }
 
+function hasPriceRange(product) {
+  if (product.listing_variation) return false;
+  const from = Number(product.price_from);
+  const to = Number(product.price_to);
+  return (
+    product.price_from != null &&
+    product.price_to != null &&
+    Number.isFinite(from) &&
+    Number.isFinite(to) &&
+    from !== to
+  );
+}
+
 function PriceTag({ product, large = false }) {
+  const sizeClass = large
+    ? "font-headline-md text-headline-md"
+    : "font-title-sm text-title-sm";
+  if (hasPriceRange(product)) {
+    return (
+      <span className={cn("font-bold text-primary", sizeClass)}>
+        {formatPrice(product.price_from)}&apos;den başlayan
+      </span>
+    );
+  }
   if (product.has_discount) {
     return (
       <div className="flex flex-col">

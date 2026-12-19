@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { Controller, useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { FileSignature, LoaderCircle } from "lucide-react";
+import { CircleAlert, Copy, FileSignature, LoaderCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -18,6 +18,7 @@ import {
   CONTRACT_TYPE_HINTS,
   CONTRACT_TYPES,
   CONTRACT_TYPE_LABELS,
+  SELLER_INFO_WARNING,
   useAdminContractTemplateQuery,
   useContractTemplatePreviewQuery,
   useCreateContractTemplate,
@@ -238,10 +239,32 @@ function ContractTemplateForm({ isEdit, template }) {
           rows={12}
           {...form.register("content")}
         />
-        <p className="text-xs text-muted-foreground">
-          Desteklenen alanlar:{" "}
-          {CONTRACT_PLACEHOLDERS.map((name) => `{{${name}}}`).join(", ")}
-        </p>
+        <div className="flex flex-col gap-1.5">
+          <p className="text-xs text-muted-foreground">
+            Desteklenen alanlar (kopyalamak için tıklayın):
+          </p>
+          <div className="flex flex-wrap gap-1.5">
+            {CONTRACT_PLACEHOLDERS.map((name) => (
+              <button
+                className="inline-flex items-center gap-1 rounded-md border border-border-delicate bg-canvas-cream px-2 py-0.5 font-mono text-xs text-muted-foreground transition-colors hover:text-foreground"
+                key={name}
+                onClick={async () => {
+                  try {
+                    await navigator.clipboard.writeText(`{{${name}}}`);
+                    toast.add({ title: "Kopyalandı", description: `{{${name}}}`, type: "success" });
+                  } catch {
+                    toast.add({ title: "Kopyalanamadı", type: "error" });
+                  }
+                }}
+                title="Kopyala"
+                type="button"
+              >
+                <Copy className="size-3" />
+                {`{{${name}}}`}
+              </button>
+            ))}
+          </div>
+        </div>
         {form.formState.errors.content && (
           <p className="text-xs text-destructive">
             {form.formState.errors.content.message}
@@ -269,7 +292,9 @@ function ContractTemplateForm({ isEdit, template }) {
         />
       </div>
       <p className="text-xs text-muted-foreground">
-        Örnek veriyle önizleme kayıttan sonra kullanılabilir.
+        {isEdit
+          ? "Önizleme, kayıtlı metni örnek veriyle gösterir; yaptığınız değişiklikleri önce kaydedin."
+          : "Örnek veriyle önizleme kayıttan sonra kullanılabilir."}
       </p>
       {form.formState.errors.root && (
         <p className="text-sm text-destructive">
@@ -317,6 +342,16 @@ function ContractTemplateForm({ isEdit, template }) {
           {previewQuery.isError ? (
             <p className="text-sm text-destructive">
               {getQueryErrorMessage(previewQuery.error)}
+            </p>
+          ) : null}
+          {previewQuery.data?.sellerInfoComplete === false ? (
+            <p
+              className="flex items-start gap-2 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-on-surface"
+              data-testid="satici-bilgisi-uyarisi"
+              role="alert"
+            >
+              <CircleAlert className="mt-0.5 size-3.5 shrink-0 text-amber-600" />
+              {SELLER_INFO_WARNING}
             </p>
           ) : null}
           {previewQuery.data?.content ? (

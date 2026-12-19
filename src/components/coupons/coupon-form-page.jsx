@@ -56,7 +56,7 @@ const couponSchema = z
       (value) => (value === "" || value == null ? null : value),
       z.coerce
         .number({ message: "Geçerli bir indirim değeri girin" })
-        .min(0, "0 veya daha büyük olmalıdır")
+        .gt(0, "İndirim değeri 0'dan büyük olmalıdır")
         .nullable()
     ),
     minimum_amount: optionalAmountSchema,

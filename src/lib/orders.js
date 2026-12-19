@@ -83,6 +83,36 @@ export const PAYMENT_LOG_EVENT_LABELS = {
   CALLBACK_INVALID_HASH: "PayTR bildirimi: geçersiz imza",
   CALLBACK_DUPLICATE: "PayTR bildirimi: tekrar bildirim yok sayıldı",
   CALLBACK_PAYMENT_NOT_FOUND: "PayTR bildirimi: ödeme bulunamadı",
+  CALLBACK_ERROR: "PayTR bildirimi işlenemedi",
+  CALLBACK_DUPLICATE_PAYMENT: "Çift ödeme: iade gerekiyor",
+  TOKEN_REUSED: "Mevcut ödeme ekranı yeniden kullanıldı",
+  MANUAL_CONFIRMATION: "Yönetici ödemeyi onayladı",
+  MANUAL_REFUND: "Yönetici iade olarak işaretledi",
+  MANUAL_FAILURE: "Yönetici başarısız olarak işaretledi",
+  MANUAL_CANCELLATION: "Yönetici siparişi iptal etti",
+};
+
+export const PAYMENT_TYPE_LABELS = {
+  card: "Kart",
+  eft: "EFT/Havale",
+  manual: "Elden/Manuel",
+};
+
+export function paymentTypeLabel(type) {
+  if (!type) return null;
+  return PAYMENT_TYPE_LABELS[String(type).toLowerCase()] ?? String(type);
+}
+
+export const PAYMENT_ATTEMPT_STATUS_LABELS = {
+  PENDING: "Bekliyor",
+  SUCCESS: "Başarılı",
+  FAILED: "Başarısız",
+  EXPIRED: "Süresi doldu",
+  REFUND_REQUIRED: "İade gerekiyor",
+};
+
+export const PAYMENT_REFUND_REASON_LABELS = {
+  ADMIN: "Yönetici",
 };
 
 function useToken() {
@@ -102,6 +132,20 @@ export function normalizeOrder(item) {
     currency: item.currency ?? "TRY",
     status: item.status ?? ORDER_STATUSES.PENDING,
     createdAt: item.created_at ?? null,
+    subtotalAmount: item.subtotal_amount ?? item.total_amount ?? null,
+    discountAmount: Number(item.discount_amount ?? 0),
+    couponCode: item.coupon?.code ?? null,
+    canRetryPayment: Boolean(item.can_retry_payment),
+    // Bekleyen (PENDING) siparişte geri ekleme siparişi iptal eder; düğmeyi yalnız
+    // kupon artık kullanılamadığı için ödeme engellendiğinde (coupon_blocked) göster.
+    canRestoreCart:
+      Boolean(item.can_restore_cart) &&
+      ((item.status ?? ORDER_STATUSES.PENDING) !== ORDER_STATUSES.PENDING ||
+        Boolean(item.coupon_blocked)),
+    couponBlocked: Boolean(item.coupon_blocked),
+    contractsRequired: Boolean(item.contracts_required),
+    refundRequired: Boolean(item.refund_required),
+    couponReservedUntil: item.coupon_reserved_until ?? null,
     items: asArray(item.items).map((orderItem) => ({
       ...orderItem,
       itemType: orderItem.item_type ?? null,
@@ -146,6 +190,11 @@ export function normalizePayment(item) {
     failureMessage: item.failure_message ?? null,
     testMode: Boolean(item.test_mode),
     createdAt: item.created_at ?? null,
+    refundedAt: item.refunded_at ?? null,
+    refundReason: item.refund_reason ?? null,
+    tokenExpiresAt: item.token_expires_at ?? null,
+    refundRequired: item.refund_required === true,
+    attempts: asArray(item.attempts),
   };
 }
 
@@ -208,6 +257,7 @@ export function normalizePaymentInitiation(payload) {
   const token = payload?.paytr?.token ?? "";
   return {
     payment,
+    tokenExpiresAt: payment.tokenExpiresAt,
     paytr: {
       token,
       iframeUrl: resolvePaytrIframeUrl(token, payload?.paytr?.iframe_url ?? ""),
@@ -262,14 +312,66 @@ export function useCreateOrderPayment() {
   const token = useToken();
 
   return useMutation({
-    mutationFn: async (orderId) =>
-      normalizePaymentInitiation(await api.createOrderPayment(token, orderId)),
+    mutationFn: async (input) => {
+      const { orderId, ...payload } =
+        input && typeof input === "object" ? input : { orderId: input };
+      return normalizePaymentInitiation(
+        await api.createOrderPayment(
+          token,
+          orderId,
+          Object.keys(payload).length > 0 ? payload : undefined
+        )
+      );
+    },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ordersQueryKey });
     },
   });
 }
 
+/**
+ * P09-B10: Ödemesi tamamlanmayan (FAILED/CANCELLED) siparişin ürünlerini
+ * sepete geri ekler. Yanıt: sepet + meta.restore {added, skipped[]}.
+ */
+export function useRestoreOrderToCart() {
+  const queryClient = useQueryClient();
+  const token = useToken();
+
+  return useMutation({
+    mutationFn: async (orderId) => {
+      const payload = await api.restoreOrderToCart(token, orderId);
+      const restore = payload?.meta?.restore ?? {};
+      return {
+        added: Number(restore.added ?? 0),
+        skipped: asArray(restore.skipped).filter(
+          (entry) => entry && typeof entry === "object"
+        ),
+      };
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["cart"] });
+      queryClient.invalidateQueries({ queryKey: ordersQueryKey });
+    },
+  });
+}
+
+/** Sepete geri ekleme sonucunu toast'larla kullanıcıya bildirir. */
+export function notifyRestoreResult(toast, result) {
+  const skipped = result?.skipped ?? [];
+  toast.add({
+    title:
+      result?.added > 0
+        ? "Ürünler sepetinize eklendi"
+        : "Ürün sepete eklenemedi",
+    description:
+      skipped.length > 0
+        ? skipped
+            .map((entry) => `${entry.name ?? "Ürün"}: ${entry.reason ?? ""}`)
+            .join(" · ")
+        : undefined,
+    type: result?.added > 0 ? (skipped.length > 0 ? "warning" : "success") : "error",
+  });
+}
 export function normalizeOrderDownload(item) {
   if (!item || typeof item !== "object") return null;
   return {

@@ -137,7 +137,11 @@ export function ProductStorePage({ initialProducts = [], initialCategories = [] 
     () => expandListingProducts(productsQuery.data ?? []),
     [productsQuery.data]
   );
-  const categories = useMemo(() => categoriesQuery.data ?? [], [categoriesQuery.data]);
+  // Pasif kategoriler sekmelerde gösterilmez (ürünleri "Tümü"nde kalır).
+  const categories = useMemo(
+    () => (categoriesQuery.data ?? []).filter((c) => c.is_active !== false),
+    [categoriesQuery.data]
+  );
 
   const visible = useMemo(() => {
     let list = products;

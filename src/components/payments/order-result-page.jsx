@@ -1,16 +1,16 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import {
   CircleAlert,
   CircleCheck,
   Clock,
-  CreditCard,
   Download,
   LoaderCircle,
   RefreshCw,
 } from "lucide-react";
+import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/toast";
 import { RequireAuth } from "@/components/require-auth";
@@ -25,9 +25,18 @@ import { SiteFooter } from "@/components/marketing/site-footer";
 import {
   ORDER_ITEM_TYPE_LABELS,
   ORDER_STATUSES,
+  PAYMENT_STATUSES,
+  useCreateOrderPayment,
   useOrderDownloadsQuery,
   useOrderQuery,
 } from "@/lib/orders";
+import {
+  OrderNextStep,
+  RestoreCartButton,
+  RetryPaymentButton,
+  describePaymentError,
+  paidOrderInfo,
+} from "@/components/payments/order-recovery-actions";
 
 /** Onay callback'i için beklenen azami süre (saniye). */
 const RESOLVE_TIMEOUT_SECONDS = 60;
@@ -123,24 +132,41 @@ function OrderSummary({ order }) {
 
 export function OrderResultPage({ orderId, variant = "success" }) {
   const { token } = useAuth();
+  const router = useRouter();
+  // Yoklama zaman aşımına (60 sn) kadar sürer; sonra durur ve kullanıcı
+  // "Durumu Yenile" ile elle yeniler.
+  const [timedOut, setTimedOut] = useState(false);
   const orderQuery = useOrderQuery(orderId, {
     refetchInterval: (query) =>
-      query.state.data?.status === ORDER_STATUSES.PENDING ? 4000 : false,
+      query.state.data?.status === ORDER_STATUSES.PENDING && !timedOut
+        ? 3000
+        : false,
   });
   const order = orderQuery.data;
   const status = order?.status ?? null;
   const [downloadingId, setDownloadingId] = useState(null);
-  const [elapsed, setElapsed] = useState(0);
-  const startedAtRef = useRef(null);
+  const [retrying, setRetrying] = useState(false);
+  const [retryError, setRetryError] = useState(null);
+  const startPayment = useCreateOrderPayment();
 
+  // Sayaç sayfa açılışında başlar (sipariş yüklenmesini beklemez).
   useEffect(() => {
-    if (status !== ORDER_STATUSES.PENDING) return undefined;
-    if (startedAtRef.current === null) startedAtRef.current = Date.now();
-    const timer = setInterval(() => {
-      setElapsed(Math.floor((Date.now() - startedAtRef.current) / 1000));
-    }, 1000);
-    return () => clearInterval(timer);
-  }, [status]);
+    const timer = setTimeout(
+      () => setTimedOut(true),
+      RESOLVE_TIMEOUT_SECONDS * 1000
+    );
+    return () => clearTimeout(timer);
+  }, []);
+
+  const retryPayment = () => {
+    setRetrying(true);
+    setRetryError(null);
+    startPayment
+      .mutateAsync({ orderId })
+      .then(() => router.push(`/odeme/${orderId}`))
+      .catch((error) => setRetryError(describePaymentError(error).message))
+      .finally(() => setRetrying(false));
+  };
 
   const downloadsQuery = useOrderDownloadsQuery(orderId, {
     enabled: status === ORDER_STATUSES.PAID,
@@ -209,6 +235,7 @@ export function OrderResultPage({ orderId, variant = "success" }) {
   }
 
   if (status === ORDER_STATUSES.PAID) {
+    const { primaryType, description } = paidOrderInfo(order?.items);
     return (
       <ResultShell>
         <CircleCheck className="size-14 text-emerald-600" />
@@ -216,9 +243,7 @@ export function OrderResultPage({ orderId, variant = "success" }) {
           Ödemeniz başarıyla tamamlandı
         </h1>
         <p className="max-w-md text-sm text-muted-foreground">
-          Teşekkürler! Satın aldığınız içerikler hesabınıza tanımlandı. Dijital
-          ürünlerin indirme bağlantıları kayıtlı e-posta adresinize de
-          gönderilir.
+          {description}
         </p>
         <OrderSummary order={order} />
 
@@ -254,13 +279,51 @@ export function OrderResultPage({ orderId, variant = "success" }) {
           </div>
         )}
 
+        <OrderNextStep orderId={orderId} primaryType={primaryType} />
+      </ResultShell>
+    );
+  }
+
+  if (status === ORDER_STATUSES.PENDING) {
+    const failedVariant = variant === "failed";
+    return (
+      <ResultShell>
+        <Clock className="size-14 text-amber-600" />
+        <h1 className="font-headline-sm text-headline-sm tracking-tight text-primary">
+          {failedVariant
+            ? "Ödemeniz tamamlanamamış olabilir"
+            : "Ödemeniz doğrulanıyor"}
+        </h1>
+        <p className="max-w-md text-sm text-muted-foreground">
+          {timedOut
+            ? "Ödeme onayı beklenenden uzun sürdü. Durumu yenileyebilir ya da siparişlerinizden takip edebilirsiniz."
+            : failedVariant
+              ? "Bankanızdan veya PayTR'dan gelen sonucu bekliyoruz. Kartınızdan tutar çekildiyse siparişiniz birkaç dakika içinde otomatik olarak onaylanır."
+              : "PayTR, ödeme sonucunu sunucularımıza bildiriyor. Sonuç birkaç saniye içinde bu sayfada görünecek."}
+        </p>
+        <OrderSummary order={order} />
+        {!timedOut && (
+          <p className="flex items-center gap-2 text-sm text-muted-foreground">
+            <LoaderCircle className="size-4 animate-spin" />
+            Ödeme sonucu bekleniyor...
+          </p>
+        )}
         <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
-          <Button render={<Link href={`/dashboard/customer/siparislerim/${orderId}`} />}>
-            Sipariş Detayı
-          </Button>
+          {timedOut && (
+            <Button
+              disabled={orderQuery.isFetching}
+              onClick={() => orderQuery.refetch()}
+              variant="outline"
+            >
+              <RefreshCw
+                className={cn("size-4", orderQuery.isFetching && "animate-spin")}
+              />
+              Durumu Yenile
+            </Button>
+          )}
           <Button
             render={<Link href="/dashboard/customer/siparislerim" />}
-            variant="outline"
+            variant={timedOut ? "default" : "outline"}
           >
             Siparişlerime Git
           </Button>
@@ -269,58 +332,56 @@ export function OrderResultPage({ orderId, variant = "success" }) {
     );
   }
 
-  if (status === ORDER_STATUSES.PENDING) {
-    const timedOut = elapsed >= RESOLVE_TIMEOUT_SECONDS;
-    return (
-      <ResultShell>
-        <Clock className="size-14 text-amber-600" />
-        <h1 className="font-headline-sm text-headline-sm tracking-tight text-primary">
-          Ödeme durumunuz doğrulanıyor
-        </h1>
-        <p className="max-w-md text-sm text-muted-foreground">
-          {timedOut
-            ? "Ödeme onayı beklenenden uzun sürdü. Siparişinizin güncel durumunu siparişlerinizden kontrol edebilirsiniz."
-            : "PayTR, ödeme sonucunu sunucularımıza bildiriyor. Sonuç birkaç saniye içinde bu sayfada görünecek."}
-        </p>
-        <OrderSummary order={order} />
-        {!timedOut ? (
-          <p className="flex items-center gap-2 text-sm text-muted-foreground">
-            <LoaderCircle className="size-4 animate-spin" />
-            Ödeme sonucu bekleniyor...
-          </p>
-        ) : (
-          <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
-            <Button variant="outline" onClick={() => orderQuery.refetch()}>
-              <RefreshCw className="size-4" />
-              Tekrar Dene
-            </Button>
-            <Button render={<Link href="/dashboard/customer/siparislerim" />}>
-              Siparişlerime Git
-            </Button>
-          </div>
-        )}
-      </ResultShell>
-    );
-  }
+  // FAILED / CANCELLED / REFUNDED: siparişin gerçek durumuna göre.
+  const failed = status === ORDER_STATUSES.FAILED;
+  const refunded = status === ORDER_STATUSES.REFUNDED;
+  const failedPayment = [...(order?.payments ?? [])]
+    .reverse()
+    .find((item) => item.status === PAYMENT_STATUSES.FAILED);
 
-  // FAILED / CANCELLED / REFUNDED — ve basarisiz sayfasının varsayılanı.
   return (
     <ResultShell>
       <CircleAlert className="size-14 text-destructive" />
       <h1 className="font-headline-sm text-headline-sm tracking-tight text-primary">
-        Ödeme tamamlanamadı
+        {failed
+          ? "Ödemeniz gerçekleştirilemedi"
+          : refunded
+            ? "Sipariş iade edildi"
+            : "Sipariş iptal edildi"}
       </h1>
       <p className="max-w-md text-sm text-muted-foreground">
-        {variant === "success"
-          ? "Ödemeniz henüz tamamlanmamış görünüyor. Aşağıdan tekrar deneyebilirsiniz."
-          : "Ödeme sırasında bir sorun oluştu ya da işlem iptal edildi. Aşağıdan tekrar deneyebilirsiniz."}
+        {failed
+          ? (failedPayment?.failure_message ??
+            "Lütfen kart bilgilerinizi kontrol edip tekrar deneyin.")
+          : refunded
+            ? "Bu siparişin ödemesi iade edildi. Tutarın kartınıza yansıması bankanıza göre birkaç iş günü sürebilir."
+            : "Bu sipariş iptal edildiği için ödeme alınmadı."}
       </p>
+      {retryError && (
+        <p className="max-w-md text-sm font-medium text-destructive" role="alert">
+          {retryError}
+        </p>
+      )}
       <OrderSummary order={order} />
       <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
-        <Button render={<Link href={`/odeme/${orderId}`} />}>
-          <CreditCard className="size-4" />
-          Tekrar Dene
-        </Button>
+        {failed && order?.canRetryPayment && (
+          <RetryPaymentButton onClick={retryPayment} pending={retrying}>
+            Tekrar Öde
+          </RetryPaymentButton>
+        )}
+        {order?.canRestoreCart && (
+          <RestoreCartButton
+            orderId={orderId}
+            variant={failed && order?.canRetryPayment ? "outline" : "default"}
+          />
+        )}
+        {refunded && (
+          <Button
+            render={<Link href={`/dashboard/customer/siparislerim/${orderId}`} />}
+          >
+            Sipariş Detayı
+          </Button>
+        )}
         <Button
           render={<Link href="/dashboard/customer/siparislerim" />}
           variant="outline"

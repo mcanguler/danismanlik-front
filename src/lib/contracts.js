@@ -183,6 +183,8 @@ export function useContractTemplatePreviewQuery(id, options = {}) {
         title: data.title ?? "",
         version: data.version ?? "",
         content: data.content ?? "",
+        // Satıcı bilgisi eksikse backend false döner (undefined: bilinmiyor).
+        sellerInfoComplete: payload?.meta?.seller_info_complete,
       };
     },
     enabled: options.enabled === true && Boolean(token && id),
@@ -270,3 +272,6 @@ export function useOrderContractQuery(orderId, options = {}) {
     staleTime: Number.POSITIVE_INFINITY,
   });
 }
+
+export const SELLER_INFO_WARNING =
+  "Mesafeli satış sözleşmesindeki satıcı bilgileri (unvan, adres, e-posta, telefon) eksik. Sözleşmeler bu bilgiler olmadan müşteriye gösteriliyor.";

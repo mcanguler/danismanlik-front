@@ -200,7 +200,9 @@ async function mergeGuestCart(token) {
       }
     }
   }
-  writeItems(failedItems);
+  // Birleştirme tamamlandıysa anahtar localStorage'da boş dizi olarak kalmasın.
+  if (failedItems.length === 0) clearGuestCart();
+  else writeItems(failedItems);
   return { merged, failed: failedItems.length, dropped };
 }
 

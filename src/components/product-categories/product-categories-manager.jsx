@@ -65,6 +65,8 @@ export function ProductCategoriesManager() {
   const query = useProductCategoriesQuery();
   const categories = query.data ?? [];
 
+  const deletingProductCount = Number(deleting?.products_count ?? 0);
+
   const handleDelete = () => {
     if (!deleting) return;
     deleteMutation.mutate(deleting.id, {
@@ -149,6 +151,7 @@ export function ProductCategoriesManager() {
                     <TableHead className="w-14 pl-4">Görsel</TableHead>
                     <TableHead>Kategori Adı</TableHead>
                     <TableHead>Slug</TableHead>
+                    <TableHead>Ürün</TableHead>
                     <TableHead>Durum</TableHead>
                     <TableHead>Sıra</TableHead>
                     <TableHead className="pr-4 text-right">İşlemler</TableHead>
@@ -165,6 +168,9 @@ export function ProductCategoriesManager() {
                       </TableCell>
                       <TableCell className="text-muted-foreground">
                         {item.slug || "—"}
+                      </TableCell>
+                      <TableCell className="text-muted-foreground">
+                        {item.products_count > 0 ? item.products_count : "—"}
                       </TableCell>
                       <TableCell>
                         <StatusBadge active={item.is_active} />
@@ -218,6 +224,7 @@ export function ProductCategoriesManager() {
                   <div className="mt-3 flex items-center justify-between gap-2">
                     <p className="text-xs text-muted-foreground">
                       Sıra: {item.sort_order}
+                      {item.products_count > 0 && ` · ${item.products_count} ürün`}
                     </p>
                     <div className="flex items-center gap-2">
                       <Button
@@ -257,8 +264,9 @@ export function ProductCategoriesManager() {
           <AlertDialogHeader>
             <AlertDialogTitle>Kategoriyi sil</AlertDialogTitle>
             <AlertDialogDescription>
-              &quot;{deleting?.name ?? ""}&quot; kategorisi silinecek. Bu
-              işlem geri alınamaz.
+              {deletingProductCount > 0
+                ? `Bu kategoride ${deletingProductCount} ürün var. Önce ürünleri başka bir kategoriye taşıyın veya silin.`
+                : `"${deleting?.name ?? ""}" kategorisi silinecek. Bu işlem geri alınamaz.`}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
@@ -267,7 +275,7 @@ export function ProductCategoriesManager() {
               variant="destructive"
               className="h-10"
               onClick={handleDelete}
-              disabled={deleteMutation.isPending}
+              disabled={deleteMutation.isPending || deletingProductCount > 0}
             >
               {deleteMutation.isPending && (
                 <LoaderCircle className="size-4 animate-spin" />

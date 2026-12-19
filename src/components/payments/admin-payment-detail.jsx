@@ -20,9 +20,12 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import {
+  PAYMENT_ATTEMPT_STATUS_LABELS,
   PAYMENT_LOG_EVENT_LABELS,
+  PAYMENT_REFUND_REASON_LABELS,
   PAYMENT_STATUS_BADGE_CLASSES,
   PAYMENT_STATUS_LABELS,
+  paymentTypeLabel,
   useAdminPaymentQuery,
   usePaymentLogsQuery,
 } from "@/lib/orders";
@@ -215,6 +218,21 @@ export function AdminPaymentDetail({ paymentId }) {
       </div>
 
       <div className="flex flex-col gap-4">
+        {payment.refundRequired && (
+          <div
+            className="flex items-start gap-2 rounded-xl border border-destructive/30 bg-destructive/5 px-4 py-3 text-sm text-destructive"
+            data-testid="iade-gerekiyor"
+            role="alert"
+          >
+            <CircleAlert className="mt-0.5 size-4 shrink-0" />
+            <span>
+              <strong>İade gerekiyor.</strong> Bu ödeme için iade yapılması
+              gerekiyor (çift ödeme ya da stok yetersizliği). İadeyi PayTR
+              panelinden elle yapın.
+            </span>
+          </div>
+        )}
+
         <Card>
           <CardHeader>
             <CardTitle>Ödeme Bilgileri</CardTitle>
@@ -238,7 +256,10 @@ export function AdminPaymentDetail({ paymentId }) {
               value={formatAmount(payment.amount, payment.currency) ?? "—"}
             />
             <DetailRow label="Sağlayıcı" value={payment.provider} />
-            <DetailRow label="Ödeme Tipi" value={payment.paymentType} />
+            <DetailRow
+              label="Ödeme Tipi"
+              value={paymentTypeLabel(payment.paymentType)}
+            />
             <DetailRow label="Durum" value={PAYMENT_STATUS_LABELS[payment.status]} />
             <DetailRow
               label="Sağlayıcı İşlem No"
@@ -248,12 +269,36 @@ export function AdminPaymentDetail({ paymentId }) {
               label="Ödeme Tarihi"
               value={formatDateTimeTr(payment.paidAt)}
             />
-            <DetailRow
-              label="Hata Tarihi"
-              value={formatDateTimeTr(payment.failedAt)}
-            />
-            <DetailRow label="Hata Kodu" value={payment.failureCode} />
-            <DetailRow label="Hata Mesajı" value={payment.failureMessage} />
+            {payment.status === "REFUNDED" ? (
+              <>
+                <DetailRow
+                  label="İade Tarihi"
+                  value={formatDateTimeTr(payment.refundedAt)}
+                />
+                <DetailRow
+                  label="İade Nedeni"
+                  value={
+                    PAYMENT_REFUND_REASON_LABELS[payment.refundReason] ??
+                    payment.refundReason
+                  }
+                />
+              </>
+            ) : (
+              (payment.status === "FAILED" ||
+                payment.status === "CANCELLED") && (
+                <>
+                  <DetailRow
+                    label="Hata Tarihi"
+                    value={formatDateTimeTr(payment.failedAt)}
+                  />
+                  <DetailRow label="Hata Kodu" value={payment.failureCode} />
+                  <DetailRow
+                    label="Hata Mesajı"
+                    value={payment.failureMessage}
+                  />
+                </>
+              )
+            )}
             <DetailRow
               label="Oluşturma"
               value={formatDateTimeTr(payment.createdAt)}
@@ -265,13 +310,58 @@ export function AdminPaymentDetail({ paymentId }) {
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
               <History className="size-4 text-muted-foreground" />
-              Payment Logları
+              Ödeme Günlüğü
             </CardTitle>
           </CardHeader>
           <CardContent>
             <PaymentLogs paymentId={payment.id} />
           </CardContent>
         </Card>
+
+        {payment.attempts.length > 0 && (
+          <Card data-testid="odeme-denemeleri">
+            <CardHeader>
+              <CardTitle>Ödeme denemeleri</CardTitle>
+            </CardHeader>
+            <CardContent className="divide-y">
+              {payment.attempts.map((attempt) => (
+                <div
+                  className="flex flex-wrap items-center justify-between gap-3 py-3"
+                  key={attempt.id ?? attempt.merchant_oid}
+                >
+                  <div className="min-w-0">
+                    <p className="truncate font-mono text-xs text-muted-foreground">
+                      {attempt.merchant_oid}
+                    </p>
+                    <p className="text-xs text-muted-foreground">
+                      {formatDateTimeTr(attempt.created_at)}
+                      {attempt.callback_at
+                        ? ` · Bildirim: ${formatDateTimeTr(attempt.callback_at)}`
+                        : ""}
+                    </p>
+                  </div>
+                  <span
+                    className={cn(
+                      "inline-flex shrink-0 items-center rounded-full px-2.5 py-0.5 text-xs font-medium",
+                      attempt.status === "SUCCESS" &&
+                        "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400",
+                      attempt.status === "PENDING" &&
+                        "bg-amber-500/10 text-amber-600 dark:text-amber-400",
+                      (attempt.status === "FAILED" ||
+                        attempt.status === "REFUND_REQUIRED") &&
+                        "bg-destructive/10 text-destructive",
+                      attempt.status === "EXPIRED" &&
+                        "bg-muted text-muted-foreground"
+                    )}
+                  >
+                    {PAYMENT_ATTEMPT_STATUS_LABELS[attempt.status] ??
+                      attempt.status}
+                  </span>
+                </div>
+              ))}
+            </CardContent>
+          </Card>
+        )}
       </div>
     </div>
   );

@@ -3,7 +3,7 @@
 import { useRef, useState } from "react";
 import { ImagePlus, Trash2, Undo2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { IMAGE_UPLOAD_ACCEPT } from "@/lib/image-upload";
+import { IMAGE_UPLOAD_ACCEPT, imageFileError } from "@/lib/image-upload";
 import { cn } from "@/lib/utils";
 
 export function ImageUploadField({
@@ -43,6 +43,15 @@ export function ImageUploadField({
 
   const acceptFile = (file) => {
     if (!file) return;
+    // Geçersiz tür/boyut: bileşen kendisi hata gösterir (tüm formlar için).
+    const builtInError = imageFileError(file);
+    if (builtInError) {
+      if (selected?.url) URL.revokeObjectURL(selected.url);
+      setSelected(null);
+      setSelectError(builtInError);
+      onClearSelection?.();
+      return;
+    }
     const result = onSelect?.(file);
     // onSelect bir hata metni döndürürse: önceki seçim bırakılır, hata
     // hemen alanda gösterilir.

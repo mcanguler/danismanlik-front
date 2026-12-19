@@ -37,6 +37,7 @@ import {
     formatDateLabel,
     formatTimeLabel,
     getErrorMessage,
+    appointmentCancelReasonLabel,
     useAppointmentsQuery,
     useCancelAppointment,
 } from "@/lib/appointments";
@@ -184,6 +185,11 @@ function AppointmentRowCells({appointment, role}) {
                     label={appointmentStatusLabel(appointment)}
                     status={appointment.status}
                 />
+                {appointmentCancelReasonLabel(appointment) && (
+                    <p className="mt-1 max-w-48 text-xs text-muted-foreground">
+                        {appointmentCancelReasonLabel(appointment)}
+                    </p>
+                )}
             </TableCell>
         </>
     );
@@ -506,6 +512,9 @@ export function AppointmentsList() {
                                             appointmentPaymentHref(appointment) && (
                                                 <PaymentDueNote appointment={appointment}/>
                                             )}
+                                        {appointmentCancelReasonLabel(appointment) && (
+                                            <p>{appointmentCancelReasonLabel(appointment)}</p>
+                                        )}
                                     </div>
                                     <MeetingLink
                                         appointment={appointment}

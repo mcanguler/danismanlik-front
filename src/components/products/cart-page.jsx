@@ -133,7 +133,21 @@ function CartItemTitle({item, product, typeMeta}) {
     );
 }
 
-function CartItem({item, onQuantityChange, onRemove, busy, remainingQty}) {
+/** Aynı ürün + varyasyonun sepetteki DİĞER satırlarının toplam adedi (stok sınırı için). */
+function siblingQuantity(item, items) {
+    if (item.item_type !== CART_ITEM_TYPES.PRODUCT) return 0;
+    const productId = item.product?.id ?? item.product_id;
+    const variationId = item.variation?.id ?? item.variation_id ?? null;
+    return (items ?? []).reduce((sum, other) => {
+        if (other.id === item.id) return sum;
+        if (other.item_type !== CART_ITEM_TYPES.PRODUCT) return sum;
+        if ((other.product?.id ?? other.product_id) !== productId) return sum;
+        if ((other.variation?.id ?? other.variation_id ?? null) !== variationId) return sum;
+        return sum + Number(other.quantity ?? 0);
+    }, 0);
+}
+
+function CartItem({item, onQuantityChange, onRemove, busy, remainingQty, otherQty = 0}) {
     const typeMeta = cartItemTypeMeta(item);
     const product = item.product ?? null;
     const isProduct = item.item_type === CART_ITEM_TYPES.PRODUCT;
@@ -142,9 +156,11 @@ function CartItem({item, onQuantityChange, onRemove, busy, remainingQty}) {
     const total = Number(item.total ?? unitPrice * quantity);
     const selectedFields = isProduct ? cartItemSelectedFields(item) : [];
     const isDigital = isProduct && product?.type === PRODUCT_TYPES.DIGITAL;
-    const stockCap = isProduct
+    const rawStockCap = isProduct
         ? productQuantityCap({product, variation: item.variation})
         : null;
+    // Aynı varyasyonun diğer satırlarındaki adetler stoktan düşülür.
+    const stockCap = rawStockCap != null ? Math.max(0, rawStockCap - otherQty) : null;
     const atStockLimit = stockCap != null && quantity >= stockCap;
     const atLimit = remainingQty != null && remainingQty < 1;
 
@@ -200,7 +216,9 @@ function CartItem({item, onQuantityChange, onRemove, busy, remainingQty}) {
                         )}
                         {isProduct && atStockLimit && (
                             <p className="mt-1 text-xs text-muted-foreground">
-                                Stokta {stockCap} adet var; daha fazla eklenemez.
+                                {otherQty > 0
+                                    ? `Stokta toplam ${rawStockCap} adet var (sepetinizdeki diğer satırlarla birlikte); daha fazla eklenemez.`
+                                    : `Stokta ${stockCap} adet var; daha fazla eklenemez.`}
                             </p>
                         )}
                     </>
@@ -299,17 +317,36 @@ export function CartPage() {
     const canPickAddress =
         status === "authenticated" && user?.role === ROLES.CUSTOMER;
 
+    const contractMissing = status !== "loading" && !contractAccepted;
+    const addressMissing = requiresShipping && canPickAddress && !addressSelection.ready;
+    const checkoutDisabled = checkout.isPending || contractMissing || addressMissing;
+    const disabledReason = contractMissing
+        ? "Ödemeye geçmek için önce sözleşme metinlerini onaylayın."
+        : addressMissing
+            ? (addressSelection.shippingAddressId
+                ? "Ödemeye geçmek için önce fatura adresinizi seçin veya teslimat adresiyle aynı olduğunu işaretleyin."
+                : "Ödemeye geçmek için önce teslimat adresinizi seçin.")
+            : null;
+    const scrollToReason = () => {
+        document
+            .getElementById(contractMissing ? "sozlesme-onayi" : "teslimat-adresi")
+            ?.scrollIntoView({behavior: "smooth", block: "center"});
+    };
+
     const handleQuantityChange = (item, quantity) => {
         if (quantity < 1) return;
         if (item.product?.type === PRODUCT_TYPES.DIGITAL && quantity > 1) return;
-        const stockCap = productQuantityCap({
+        const rawCap = productQuantityCap({
             product: item.product,
             variation: item.variation,
         });
+        const stockCap = rawCap != null
+            ? Math.max(0, rawCap - siblingQuantity(item, items))
+            : null;
         if (stockCap != null && quantity > stockCap) {
             toast.add({
                 title: "Stok yetersiz",
-                description: `Bu üründen stokta ${stockCap} adet var.`,
+                description: `Bu üründen stokta ${rawCap} adet var.`,
                 type: "info",
             });
             return;
@@ -539,7 +576,7 @@ export function CartPage() {
 
     return (
         <ServicesPageShell>
-            <div className="bg-canvas-cream py-8 sm:py-12">
+            <div className="bg-canvas-cream py-8 pb-28 sm:py-12 lg:pb-12">
                 <div className="mx-auto max-w-[1320px] px-4 sm:px-6">
                     <div className="mb-8 flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
                         <Link className="hover:text-primary" href="/">Ana Sayfa</Link>
@@ -551,7 +588,7 @@ export function CartPage() {
                             className="flex size-11 items-center justify-center rounded-full bg-primary-container text-on-primary">
                             <ShoppingBag className="size-5"/></div>
                         <div><h1 className="font-headline-lg text-headline-lg font-semibold text-primary">Sepetim</h1><p
-                            className="text-sm text-muted-foreground">{itemCount} öğe seçtiniz</p></div>
+                            className="text-sm text-muted-foreground">{items.length === 0 ? "Sepetiniz boş" : `${itemCount} öğe seçtiniz`}</p></div>
                     </div>
 
                     {items.length === 0 ? (
@@ -577,6 +614,7 @@ export function CartPage() {
                                         busy={busyId === item.id}
                                         item={item}
                                         key={item.id}
+                                        otherQty={siblingQuantity(item, items)}
                                         onQuantityChange={handleQuantityChange}
                                         onRemove={handleRemove}
                                         remainingQty={remainingPurchaseQuantity({
@@ -627,7 +665,7 @@ export function CartPage() {
                                                 {removeCoupon.isPending ?
                                                     <LoaderCircle className="size-3.5 animate-spin"/> :
                                                     <X className="size-3.5"/>}
-                                                Kaldır
+                                                Kuponu Kaldır
                                             </button>
                                         </div>
                                     ) : (
@@ -669,6 +707,9 @@ export function CartPage() {
                                             <span
                                                 className="font-headline-md font-bold text-primary-container">{formatPrice(total)}</span>
                                         </div>
+                                        <p className="text-xs text-muted-foreground" data-testid="kdv-notu">
+                                            Tüm fiyatlara KDV dahildir.
+                                        </p>
                                     </div>
                                     {requiresShipping && canPickAddress && (
                                         <div className="mt-5 border-t border-border-delicate pt-5">
@@ -719,7 +760,7 @@ export function CartPage() {
                                         </div>
                                     )}
                                     {status !== "loading" && (
-                                        <div className="mt-5">
+                                        <div className="mt-5" id="sozlesme-onayi">
                                             <ContractAcceptance
                                                 itemTypes={items.map((item) => item.item_type)}
                                                 onCheckedChange={setContractAccepted}
@@ -727,12 +768,9 @@ export function CartPage() {
                                         </div>
                                     )}
                                     <Button
-                                        className="mt-6 h-12 w-full text-base"
-                                        disabled={
-                                            checkout.isPending ||
-                                            (status !== "loading" && !contractAccepted) ||
-                                            (requiresShipping && canPickAddress && !addressSelection.ready)
-                                        }
+                                        aria-describedby={disabledReason ? "odeme-dugmesi-neden" : undefined}
+                                        className="mt-6 h-12 w-full text-base max-lg:hidden"
+                                        disabled={checkoutDisabled}
                                         onClick={handleCheckout}
                                     >
                                         <LockKeyhole className="size-4"/>
@@ -740,6 +778,12 @@ export function CartPage() {
                                             ? "Hazırlanıyor..."
                                             : "Güvenle Öde ve Devam Et"}
                                     </Button>
+                                    {disabledReason && (
+                                        <p className="mt-2 text-center text-xs text-muted-foreground max-lg:hidden"
+                                           id="odeme-dugmesi-neden">
+                                            {disabledReason}
+                                        </p>
+                                    )}
                                     {isGuest && (
                                         <p className="mt-3 text-center text-xs text-muted-foreground">
                                             Ödeme için giriş yapmanız gerekiyor; sepetiniz giriş sonrası hesabınıza
@@ -756,6 +800,42 @@ export function CartPage() {
                                     </div>
                                 </div>
                             </aside>
+                        </div>
+                    )}
+                    {items.length > 0 && (
+                        <div
+                            className="fixed inset-x-0 bottom-0 z-30 border-t border-border-delicate bg-canvas-pure/95 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] shadow-lg backdrop-blur lg:hidden"
+                            data-testid="mobil-odeme-cubugu"
+                        >
+                            <div className="flex items-center justify-between gap-3">
+                                <div className="min-w-0">
+                                    <span className="block text-xs text-muted-foreground">Toplam</span>
+                                    <span className="block font-title-md font-bold text-primary-container">
+                                        {formatPrice(total)}
+                                    </span>
+                                </div>
+                                <Button
+                                    aria-describedby={disabledReason ? "odeme-dugmesi-neden-mobil" : undefined}
+                                    className="h-12 flex-1 text-base"
+                                    disabled={checkoutDisabled}
+                                    onClick={handleCheckout}
+                                >
+                                    <LockKeyhole className="size-4"/>
+                                    {checkout.isPending
+                                        ? "Hazırlanıyor..."
+                                        : "Güvenle Öde ve Devam Et"}
+                                </Button>
+                            </div>
+                            {disabledReason && (
+                                <button
+                                    className="mt-2 block w-full text-center text-xs text-muted-foreground underline-offset-2 hover:underline"
+                                    id="odeme-dugmesi-neden-mobil"
+                                    onClick={scrollToReason}
+                                    type="button"
+                                >
+                                    {disabledReason}
+                                </button>
+                            )}
                         </div>
                     )}
                 </div>

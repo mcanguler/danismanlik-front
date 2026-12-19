@@ -34,11 +34,22 @@ export function normalizeAddress(item) {
   return normalized;
 }
 
+/** Telefon boş ya da yalnızca ülke kodu ("+90") mu? */
+export function isEmptyPhone(value) {
+  return /^\+?\d{0,3}$/.test(String(value ?? "").replace(/[\s()-]/g, ""));
+}
+
+/** Boş telefonu (yalnız ülke kodu dahil) "" yapar; gerçek numaraya dokunmaz. */
+export function cleanAddressPhone(value) {
+  return isEmptyPhone(value) ? "" : String(value).trim();
+}
+
 /** Boş metinleri null'a çevirir; backend alanların hepsi opsiyonel. */
 export function toAddressPayload(values) {
   const payload = { address_type: values.address_type };
   for (const field of EMPTY_FIELDS) {
-    const value = typeof values[field] === "string" ? values[field].trim() : "";
+    let value = typeof values[field] === "string" ? values[field].trim() : "";
+    if (field === "phone") value = cleanAddressPhone(value);
     payload[field] = value === "" ? null : value;
   }
   return payload;

@@ -5,6 +5,7 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import { api, ApiError } from "./api";
+import { toast } from "@/components/ui/toast";
 import { useAuthStore, readToken } from "./auth";
 import {
   addGuestCartItem,
@@ -394,7 +395,21 @@ export function normalizeProduct(item) {
 export function normalizeProductDetail(payload) {
   const product = normalizeProduct(payload?.data ?? payload);
   if (!product) throw new ApiError("Beklenmeyen yanıt formatı");
+  // Kayıt yanıtındaki engellemeyen uyarılar (ör. yer tutucu SEO metni).
+  if (Array.isArray(payload?.warnings)) product.warnings = payload.warnings;
   return product;
+}
+
+/** Kayıt yanıtındaki `warnings` varsa uyarı toast'ı gösterir. */
+export function notifySaveWarnings(result) {
+  const warnings = Array.isArray(result?.warnings) ? result.warnings : [];
+  const messages = [...new Set(warnings.map((w) => w?.message).filter(Boolean))];
+  if (messages.length === 0) return;
+  toast.add({
+    title: "Uyarı",
+    description: messages.join(" "),
+    type: "warning",
+  });
 }
 
 function normalizePaginated(payload, normalizeItem) {
@@ -473,7 +488,7 @@ export function useUpdateProduct() {
     // Yanıt `{ data: {...} }` sarmalı ile gelebilir; formlar düz ürün nesnesi bekler.
     mutationFn: async ({ id, payload }) => {
       const response = await api.updateProduct(token, id, payload);
-      return normalizeProduct(response?.data ?? response);
+      return normalizeProductDetail(response);
     },
     onSuccess: (_data, { id }) => {
       queryClient.invalidateQueries({ queryKey: productsQueryKey });
@@ -608,6 +623,31 @@ export function useCreateProductFieldOption(fieldId) {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: productsQueryKey });
     },
+  });
+}
+
+/**
+ * Alan/seçenek silme onayı için etkilenecek varyasyonları getirir (dry_run).
+ * kind: "field" | "option"
+ */
+export function useProductDeletePreview(kind, id) {
+  const token = useToken();
+
+  return useQuery({
+    queryKey: [...productsQueryKey, "delete-preview", kind, id],
+    queryFn: async () => {
+      const payload =
+        kind === "field"
+          ? await api.previewDeleteProductField(token, id)
+          : await api.previewDeleteProductFieldOption(token, id);
+      return {
+        count: Number(payload?.variations_count ?? 0),
+        variations: Array.isArray(payload?.variations) ? payload.variations : [],
+      };
+    },
+    enabled: Boolean(token && id),
+    gcTime: 0,
+    retry: false,
   });
 }
 

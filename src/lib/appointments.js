@@ -333,6 +333,16 @@ function normalizeAppointment(item) {
   };
 }
 
+export const APPOINTMENT_CANCEL_REASON_LABELS = {
+  payment_timeout: "Ödeme süresi dolduğu için randevu iptal edildi",
+  order_cancelled: "Sipariş iptal edildiği için randevu iptal edildi",
+};
+
+export function appointmentCancelReasonLabel(appointment) {
+  if (appointment?.status !== "CANCELLED") return null;
+  return APPOINTMENT_CANCEL_REASON_LABELS[appointment?.cancelReason] ?? null;
+}
+
 function normalizeAppointmentList(payload) {
   const data = payload?.data ?? payload;
   if (!Array.isArray(data)) {

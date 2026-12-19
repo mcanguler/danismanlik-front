@@ -125,7 +125,7 @@ function Lightbox({ images, index, onIndexChange, open, onOpenChange, title }) {
                 {images.map((image, i) => (
                   <button
                     aria-current={i === index}
-                    aria-label={`Görsel ${i + 1}`}
+                    aria-label={`${product.title} görsel ${i + 1}`}
                     className={cn(
                       "size-16 shrink-0 overflow-hidden rounded-lg border-2 transition-all",
                       i === index
@@ -175,7 +175,11 @@ export function ProductImageGallery({ product }) {
         type="button"
       >
         <img
-          alt={product.title}
+          alt={
+            images.length > 1
+              ? `${product.title} – görsel ${safeActive + 1}/${images.length}`
+              : product.title
+          }
           className="aspect-square w-full object-cover transition-transform duration-500 group-hover:scale-[1.03]"
           key={current.key}
           src={current.src}
