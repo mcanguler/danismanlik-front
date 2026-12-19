@@ -125,7 +125,7 @@ function Lightbox({ images, index, onIndexChange, open, onOpenChange, title }) {
                 {images.map((image, i) => (
                   <button
                     aria-current={i === index}
-                    aria-label={`${product.title} görsel ${i + 1}`}
+                    aria-label={`${title} görsel ${i + 1}`}
                     className={cn(
                       "size-16 shrink-0 overflow-hidden rounded-lg border-2 transition-all",
                       i === index
