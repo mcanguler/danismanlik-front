@@ -191,7 +191,7 @@ function PageForm({ isEdit, page }) {
         </div>
       )}
       <div className="flex flex-col gap-1.5">
-        <Label>Content</Label>
+        <Label>İçerik</Label>
         <Controller
           control={form.control}
           name="content"

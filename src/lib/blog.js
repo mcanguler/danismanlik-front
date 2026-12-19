@@ -99,10 +99,42 @@ function normalizeCommentList(payload) {
   return data.map(normalizeComment).filter(Boolean);
 }
 
+/** P12-B03: yönetici yorum listesi sayfalı; yönetici ekranı `{ items, meta }` okur. */
+function normalizeCommentPage(payload) {
+  const items = normalizeCommentList(payload);
+  const meta = payload?.meta ?? null;
+  return {
+    items,
+    meta: meta
+      ? {
+          currentPage: meta.current_page ?? 1,
+          lastPage: meta.last_page ?? 1,
+          perPage: meta.per_page ?? items.length,
+          total: meta.total ?? items.length,
+        }
+      : null,
+  };
+}
+
 function normalizeCommentDetail(payload) {
   const comment = normalizeComment(payload?.data ?? payload);
   if (!comment) throw new ApiError("Beklenmeyen yanıt formatı");
   return comment;
+}
+
+const HTML_ENTITIES = { amp: "&", lt: "<", gt: ">", quot: '"', "#39": "'", nbsp: " " };
+
+/** P12-B10: kısa açıklaması olmayan yazının kartı için içerikten düz metin özet. */
+export function postExcerpt(post, maxLength = 180) {
+  const own = String(post?.short_description ?? "").trim();
+  if (own) return own;
+  const text = String(post?.content ?? "")
+    .replace(/<[^>]*>/g, " ")
+    .replace(/&(amp|lt|gt|quot|#39|nbsp);/g, (_, name) => HTML_ENTITIES[name])
+    .replace(/\s+/g, " ")
+    .trim();
+  if (text.length <= maxLength) return text;
+  return `${text.slice(0, maxLength).replace(/\s+\S*$/, "")}…`;
 }
 
 export function readingTimeMinutes(content) {
@@ -273,7 +305,7 @@ export function useAdminBlogCommentsQuery(params = {}, options = {}) {
   return useQuery({
     queryKey: [...blogCommentsQueryKey, params],
     queryFn: async () =>
-      normalizeCommentList(await api.adminBlogComments(token, params)),
+      normalizeCommentPage(await api.adminBlogComments(token, params)),
     enabled: options.enabled !== false && Boolean(token),
     placeholderData: keepPreviousData,
   });

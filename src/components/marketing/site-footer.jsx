@@ -133,14 +133,15 @@ export function SiteFooter() {
               {siteDescription}
             </p>
             <div className="flex items-center gap-3">
-              {SOCIAL_LINKS.map(({ icon: Icon, label, settingKey }) => (
+              {/* P12-B09: adresi ayarlarda olmayan sosyal bağlantı gösterilmez (href="#" yerine). */}
+              {SOCIAL_LINKS.filter(({ settingKey }) => settings[settingKey]).map(({ icon: Icon, label, settingKey }) => (
                 <a
                   key={label}
                   aria-label={label}
                   className="w-9 h-9 rounded-full bg-blush-surface text-primary-container flex items-center justify-center hover:bg-blush-hover hover:text-burgundy-light transition-colors"
-                  href={settings[settingKey] || "#"}
+                  href={settings[settingKey]}
                   rel="noopener noreferrer"
-                  target={settings[settingKey] ? "_blank" : undefined}
+                  target="_blank"
                 >
                   <Icon className="size-4" />
                 </a>

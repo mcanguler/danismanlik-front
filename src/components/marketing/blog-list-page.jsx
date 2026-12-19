@@ -9,7 +9,7 @@ import { SiteHeader } from "@/components/marketing/site-header";
 import { SiteFooter } from "@/components/marketing/site-footer";
 import { cn } from "@/lib/utils";
 import { marketingNavLinks } from "@/lib/marketing-nav";
-import { useBlogCategoriesQuery, useBlogPostsQuery } from "@/lib/blog";
+import { postExcerpt, useBlogCategoriesQuery, useBlogPostsQuery } from "@/lib/blog";
 
 export function BlogPageShell({ children }) {
   return (
@@ -366,9 +366,9 @@ function PostCard({ post, featured = false }) {
             >
               {post.title}
             </h2>
-            {post.short_description && (
+            {postExcerpt(post) && (
               <p className="font-body-sm text-body-sm text-on-surface-variant line-clamp-3 leading-relaxed">
-                {post.short_description}
+                {postExcerpt(post)}
               </p>
             )}
           </div>

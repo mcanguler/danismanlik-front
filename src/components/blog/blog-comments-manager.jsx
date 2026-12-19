@@ -75,7 +75,8 @@ function commentAuthor(item) {
 }
 
 function postTitle(item) {
-  return item.blog_post_title ?? item.blog?.title ?? null;
+  // P12-B03: API yazıyı `post` altında döndürür.
+  return item.post?.title ?? item.blog_post_title ?? item.blog?.title ?? null;
 }
 
 function excerpt(text, maxLength = 80) {
@@ -162,7 +163,8 @@ export function BlogCommentsManager() {
   const query = useAdminBlogCommentsQuery({
     page,
     ...(search ? { search } : {}),
-    ...(blogId ? { blog_id: blogId } : {}),
+    // P12-B05: backend filtresi `blog_post_id` okur (URL'de `blog_id` kalır).
+    ...(blogId ? { blog_post_id: blogId } : {}),
     ...(approvalFilter !== "" ? { is_approved: approvalFilter } : {}),
   });
   const comments = useMemo(() => query.data?.items ?? [], [query.data]);

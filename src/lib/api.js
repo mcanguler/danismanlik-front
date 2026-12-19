@@ -1231,8 +1231,11 @@ export const api = {
     return request("/v1/admin/blog", { method: "POST", body: payload, token });
   },
   updateBlogPost(token, id, payload) {
+    // P12-B01: multipart gövde PATCH ile okunmaz; FormData `_method=PATCH` ile POST gider.
+    const isFormData =
+      typeof FormData !== "undefined" && payload instanceof FormData;
     return request(`/v1/admin/blog/${id}`, {
-      method: "PATCH",
+      method: isFormData ? "POST" : "PATCH",
       body: payload,
       token,
     });
@@ -1250,8 +1253,11 @@ export const api = {
     return request("/v1/admin/blog-categories", { method: "POST", body: payload, token });
   },
   updateBlogCategory(token, id, payload) {
+    // P12-B01: multipart gövde PATCH ile okunmaz; FormData `_method=PATCH` ile POST gider.
+    const isFormData =
+      typeof FormData !== "undefined" && payload instanceof FormData;
     return request(`/v1/admin/blog-categories/${id}`, {
-      method: "PATCH",
+      method: isFormData ? "POST" : "PATCH",
       body: payload,
       token,
     });

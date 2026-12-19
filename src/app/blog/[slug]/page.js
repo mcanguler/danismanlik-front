@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import { getSeoSettings } from "@/lib/seo";
-import { BlogDetailContent } from "@/components/marketing/blog-detail-page";
+// P12-B02: bileşen varsayılan dışa aktarım; adlandırılmış içe aktarım undefined veriyordu (React #130).
+import BlogDetailContent from "@/components/marketing/blog-detail-page";
 import { api } from "@/lib/api";
 
 

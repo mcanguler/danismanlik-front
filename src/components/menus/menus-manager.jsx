@@ -27,10 +27,12 @@ import { ApiError } from "@/lib/api";
 import { toast } from "@/components/ui/toast";
 import { getQueryErrorMessage } from "@/lib/query-errors";
 import {
-  HEADER_MENU_SLUG,
+  MENU_SETTING_SOURCES,
+  resolveMenuSlug,
   useAdminMenusQuery,
   useDeleteMenu,
 } from "@/lib/menus";
+import { useSettingsQuery } from "@/lib/settings";
 
 function getErrorMessage(error) {
   if (error instanceof ApiError) return error.message;
@@ -41,6 +43,10 @@ export function MenusManager() {
   const router = useRouter();
   const query = useAdminMenusQuery();
   const menus = query.data ?? [];
+  // P12-B10: site üst menüsü `menu_header` ayarındaki slug'ı kullanır; sabit
+  // "ana-menu" yalnız ayar boşsa geçerli.
+  const settingsQuery = useSettingsQuery();
+  const headerMenuSlug = resolveMenuSlug(settingsQuery.data, MENU_SETTING_SOURCES.header);
   const deleteMutation = useDeleteMenu();
   const [deleting, setDeleting] = useState(null);
 
@@ -69,7 +75,7 @@ export function MenusManager() {
           <h1 className="text-xl font-semibold tracking-tight">Menüler</h1>
           <p className="mt-0.5 text-sm text-muted-foreground">
             {menus.length} menü · Header menüsü için slug:{" "}
-            <span className="font-mono">{HEADER_MENU_SLUG}</span>
+            <span className="font-mono">{headerMenuSlug}</span>
           </p>
         </div>
         <Button
@@ -105,7 +111,7 @@ export function MenusManager() {
             <ListTree className="size-8 text-muted-foreground" />
             <p className="text-sm font-medium">Henüz menü yok</p>
             <p className="text-sm text-muted-foreground">
-              Site header&apos;ı için &quot;{HEADER_MENU_SLUG}&quot; slug&apos;lı
+              Site header&apos;ı için &quot;{headerMenuSlug}&quot; slug&apos;lı
               bir menü oluşturabilirsiniz
             </p>
             <Button
@@ -137,7 +143,7 @@ export function MenusManager() {
                   </Link>
                   <p className="truncate font-mono text-xs text-muted-foreground">
                     {menu.slug}
-                    {menu.slug === HEADER_MENU_SLUG ? " · Header menüsü" : ""}
+                    {menu.slug === headerMenuSlug ? " · Header menüsü" : ""}
                   </p>
                 </div>
                 <StatusBadge active={menu.is_active} />

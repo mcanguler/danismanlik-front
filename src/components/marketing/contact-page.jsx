@@ -25,7 +25,6 @@ import { SiteFooter } from "@/components/marketing/site-footer";
 import { marketingNavLinks } from "@/lib/marketing-nav";
 import { useContactInfo } from "@/lib/contact";
 import {
-  CONTACT_PREFERENCE_LABELS,
   CONTACT_SUBJECT_OPTIONS,
   useSubmitContactMessage,
 } from "@/lib/contact";
@@ -284,7 +283,6 @@ function ContactForm() {
   const [email, setEmail] = useState("");
   const [subject, setSubject] = useState("");
   const [message, setMessage] = useState("");
-  const [contactPref, setContactPref] = useState("whatsapp");
   const [kvkkAccepted, setKvkkAccepted] = useState(false);
   const [fieldErrors, setFieldErrors] = useState({});
   const [error, setError] = useState("");
@@ -323,7 +321,8 @@ function ContactForm() {
         name: name.trim(),
         email: email.trim(),
         phone: phone.trim() || null,
-        subject: `${subjectLabel} • Dönüş tercihi: ${CONTACT_PREFERENCE_LABELS[contactPref]}`,
+        // P12-B10: formda dönüş tercihi seçimi yok; konuya sabit "WhatsApp" eklenmez.
+        subject: subjectLabel,
         message: message.trim(),
       },
       {
@@ -333,7 +332,6 @@ function ContactForm() {
           setEmail("");
           setSubject("");
           setMessage("");
-          setContactPref("whatsapp");
           setKvkkAccepted(false);
           setSuccess(true);
         },
