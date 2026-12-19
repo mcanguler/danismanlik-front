@@ -67,7 +67,8 @@ function TestimonialForm() {
       {
         first_name: trimmedFirstName,
         last_name: trimmedLastName,
-        message: trimmedMessage,
+        // P12-B01: backend alanı `content` (`message` yok sayılıyordu → 422).
+        content: trimmedMessage,
         is_approved: isApproved,
       },
       {

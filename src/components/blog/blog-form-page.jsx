@@ -35,7 +35,13 @@ const blogFormSchema = z.object({
   blog_category_id: z.string().min(1, "Kategori zorunludur"),
   title: z.string().min(1, "Başlık zorunludur"),
   short_description: z.string(),
-  content: z.string(),
+  // P12-B01: backend içeriği zorunlu tutar; boş editör formda yakalanır.
+  content: z
+    .string()
+    .refine(
+      (value) => value.replace(/<[^>]*>/g, "").replace(/&nbsp;/g, " ").trim() !== "",
+      "İçerik zorunludur"
+    ),
   seo_title: z.string(),
   seo_description: z.string(),
   thumbnail: z
