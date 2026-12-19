@@ -178,20 +178,24 @@ function LessonRow({ lesson, onEdit, onDelete }) {
       <div className="flex shrink-0 items-center gap-1">
         <Button
           variant="ghost"
-          size="icon-sm"
+          size="sm"
           onClick={onEdit}
           aria-label={`${lesson.title} düzenle`}
+          title="Dersi düzenle"
         >
           <Pencil className="size-4" />
+          <span className="hidden sm:inline">Düzenle</span>
         </Button>
         <Button
           variant="ghost"
-          size="icon-sm"
+          size="sm"
           className="text-destructive hover:text-destructive"
           onClick={onDelete}
           aria-label={`${lesson.title} sil`}
+          title="Dersi sil"
         >
           <Trash2 className="size-4" />
+          <span className="hidden sm:inline">Sil</span>
         </Button>
       </div>
     </div>
@@ -282,20 +286,24 @@ export function CourseCurriculum({ course }) {
                 <div className="flex items-center gap-1">
                   <Button
                     variant="ghost"
-                    size="icon-sm"
+                    size="sm"
                     onClick={() => setSectionDialog({ section })}
                     aria-label={`${section.title} düzenle`}
+                    title="Bölümü düzenle"
                   >
                     <Pencil className="size-4" />
+                    <span className="hidden sm:inline">Düzenle</span>
                   </Button>
                   <Button
                     variant="ghost"
-                    size="icon-sm"
+                    size="sm"
                     className="text-destructive hover:text-destructive"
                     onClick={() => setDeletingSection(section)}
                     aria-label={`${section.title} sil`}
+                    title="Bölümü sil"
                   >
                     <Trash2 className="size-4" />
+                    <span className="hidden sm:inline">Sil</span>
                   </Button>
                 </div>
               </div>

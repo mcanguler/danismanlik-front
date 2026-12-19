@@ -36,6 +36,7 @@ import { cn } from "@/lib/utils";
 import { formatDateTr } from "@/lib/format";
 import {
   COURSE_ACCESS_SOURCE_BADGE_CLASSES,
+  COURSE_ACCESS_SOURCE_LABELS,
   useCourseUsersQuery,
   useGrantCourseAccess,
   useRevokeCourseAccess,
@@ -55,10 +56,14 @@ function SourceBadge({ source }) {
         COURSE_ACCESS_SOURCE_BADGE_CLASSES[source] ?? "bg-muted text-muted-foreground"
       )}
     >
-      {source === "PURCHASE" ? "Satın Alma" : "Yönetici"}
+      {COURSE_ACCESS_SOURCE_LABELS[source] ?? source}
     </span>
   );
 }
+
+// P10-B10: satın almadan gelen erişim buradan kaldırılamaz (sipariş iadesi gerekir).
+const PURCHASE_REVOKE_HINT =
+  "Bu erişim bir satın almadan geliyor; kaldırmak için siparişi iade edin.";
 
 const selectClassName =
   "h-8 w-full rounded-lg border border-input bg-transparent px-2.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-input/30";
@@ -117,12 +122,16 @@ export function CourseStudents({ courseId }) {
         setRevoking(null);
       },
       onError: (error) => {
+        // P10-B10: satın alma kaynaklı erişimde backend 422 + açıklama döner.
         toast.add({
           title: "Erişim kaldırılamadı",
           description: getErrorMessage(error),
           type: "error",
         });
         setRevoking(null);
+        if (error instanceof ApiError && error.status === 422) {
+          accessQuery.refetch();
+        }
       },
     });
   };
@@ -171,49 +180,70 @@ export function CourseStudents({ courseId }) {
 
       {accessQuery.isSuccess && accesses.length > 0 && (
         <div className="flex flex-col gap-2">
-          {accesses.map((access) => (
-            <div
-              key={access.id}
-              className="flex flex-wrap items-center gap-3 rounded-lg border bg-background px-3 py-2.5"
-            >
-              <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-muted">
-                <GraduationCap className="size-4 text-muted-foreground" />
-              </span>
-              <div className="min-w-0 flex-1">
-                <p className="truncate text-sm font-medium">
-                  {access.user?.name ?? `Kullanıcı #${access.user_id}`}
-                </p>
-                <p className="truncate text-xs text-muted-foreground">
-                  {access.user?.email ?? "—"}
-                </p>
-              </div>
-              <div className="flex shrink-0 items-center gap-2">
-                <span
-                  className={cn(
-                    "inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium",
-                    COURSE_ACCESS_SOURCE_BADGE_CLASSES[access.source] ??
-                      "bg-muted text-muted-foreground"
-                  )}
-                >
-                  {access.source === "PURCHASE" ? "Satın Alma" : "Yönetici"}
+          {accesses.map((access) => {
+            const userName =
+              access.user?.name ?? `Kullanıcı #${access.user_id}`;
+            const hasAdminSource = access.sources.includes("ADMIN");
+            return (
+              <div
+                key={access.id}
+                className="flex flex-wrap items-center gap-3 rounded-lg border bg-background px-3 py-2.5"
+              >
+                <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-muted">
+                  <GraduationCap className="size-4 text-muted-foreground" />
                 </span>
-                {access.expires_at && (
-                  <span className="text-xs text-muted-foreground">
-                    Bitiş: {formatDateTr(access.expires_at)}
-                  </span>
-                )}
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  className="text-destructive hover:text-destructive"
-                  onClick={() => setRevoking(access)}
-                  aria-label="Erişimi kaldır"
-                >
-                  <Trash2 className="size-4" />
-                </Button>
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-sm font-medium">{userName}</p>
+                  <p className="truncate text-xs text-muted-foreground">
+                    {access.user?.email ?? "—"}
+                  </p>
+                  {!access.can_revoke && (
+                    <p className="mt-0.5 text-xs text-muted-foreground">
+                      {PURCHASE_REVOKE_HINT}
+                    </p>
+                  )}
+                </div>
+                <div className="flex shrink-0 flex-wrap items-center gap-2">
+                  {access.sources.map((source) => (
+                    <SourceBadge key={source} source={source} />
+                  ))}
+                  {access.expires_at && (
+                    <span className="text-xs text-muted-foreground">
+                      Bitiş: {formatDateTr(access.expires_at)}
+                    </span>
+                  )}
+                  {access.can_revoke ? (
+                    <Button
+                      variant="ghost"
+                      size="icon-sm"
+                      className="text-destructive hover:text-destructive"
+                      onClick={() => setRevoking(access)}
+                      aria-label="Erişimi kaldır"
+                      title={
+                        access.sources.length > 1 && hasAdminSource
+                          ? "Yönetici erişimini kaldır (satın alma erişimi kalır)"
+                          : "Erişimi kaldır"
+                      }
+                    >
+                      <Trash2 className="size-4" />
+                    </Button>
+                  ) : (
+                    <span title={PURCHASE_REVOKE_HINT}>
+                      <Button
+                        variant="ghost"
+                        size="icon-sm"
+                        className="text-muted-foreground"
+                        disabled
+                        aria-label="Erişim kaldırılamaz (satın alma)"
+                      >
+                        <Trash2 className="size-4" />
+                      </Button>
+                    </span>
+                  )}
+                </div>
               </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       )}
 
@@ -308,8 +338,11 @@ export function CourseStudents({ courseId }) {
           <AlertDialogHeader>
             <AlertDialogTitle>Erişimi kaldır</AlertDialogTitle>
             <AlertDialogDescription>
-              &quot;{revoking?.user?.name ?? ""}&quot; kullanıcısının bu kurusa
-              erişimi kaldırılacak. Bu işlem geri alınamaz.
+              &quot;{revoking?.user?.name ?? ""}&quot; kullanıcısının bu kursa
+              {revoking?.sources?.length > 1
+                ? " yönetici tarafından verilen erişimi kaldırılacak; satın alma erişimi korunur."
+                : " erişimi kaldırılacak."}{" "}
+              Bu işlem geri alınamaz.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

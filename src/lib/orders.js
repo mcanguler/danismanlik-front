@@ -299,8 +299,13 @@ export function useCreateOrder() {
   const token = useToken();
 
   return useMutation({
-    mutationFn: async (payload) =>
-      normalizeOrderDetail(await api.createOrder(token, payload)),
+    mutationFn: async (payload) => {
+      const response = await api.createOrder(token, payload);
+      const order = normalizeOrderDetail(response);
+      // P10-B09: aynı kurs için bekleyen sipariş varsa backend yeni sipariş
+      // açmaz, mevcut siparişi `meta.reused: true` ile döner.
+      return { ...order, reused: response?.meta?.reused === true };
+    },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ordersQueryKey });
     },

@@ -10,13 +10,13 @@ import {
   PlayCircle,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { StatusBadge } from "@/components/ui/status-badge";
+import { Progress } from "@/components/ui/progress";
 import { cn } from "@/lib/utils";
 import { formatDateTr, formatPrice } from "@/lib/format";
 import { getQueryErrorMessage } from "@/lib/query-errors";
 import {
-  COURSE_ACCESS_SOURCES,
   COURSE_ACCESS_SOURCE_BADGE_CLASSES,
+  COURSE_ACCESS_SOURCE_LABELS,
   useCourseSectionsQuery,
   useMyCoursesQuery,
 } from "@/lib/courses";
@@ -29,7 +29,7 @@ function SourceBadge({ source }) {
         COURSE_ACCESS_SOURCE_BADGE_CLASSES[source] ?? "bg-muted text-muted-foreground"
       )}
     >
-      {source === COURSE_ACCESS_SOURCES.PURCHASE ? "Satın Alma" : "Yönetici"}
+      {COURSE_ACCESS_SOURCE_LABELS[source] ?? source}
     </span>
   );
 }
@@ -105,10 +105,36 @@ export function MyCourses() {
   );
 }
 
+/** P10-B08: kurs ilerleme çubuğu (yüzde + tamamlanan ders sayısı). */
+export function CourseProgressBar({ progress, className }) {
+  if (!progress) return null;
+  const label = `%${progress.percent} tamamlandı`;
+  return (
+    <div className={cn("flex flex-col gap-1", className)}>
+      <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
+        <span>{label}</span>
+        {progress.total_lessons > 0 && (
+          <span>
+            {progress.completed_lessons}/{progress.total_lessons} ders
+          </span>
+        )}
+      </div>
+      <Progress aria-label="Kurs ilerlemesi" value={progress.percent} />
+    </div>
+  );
+}
+
 function CourseAccessCard({ access, course }) {
   const sectionsQuery = useCourseSectionsQuery(course.id);
   const lessonCount = totalLessonCount(sectionsQuery.data);
   const sectionCount = sectionsQuery.data?.length ?? 0;
+  const progress = access.progress;
+  const watchPath = `/dashboard/egitimlerim/${course.id}`;
+  const lastLessonId = progress?.last_lesson_id ?? null;
+  // P10-B08: "Devam et" son izlenen derse gider; hiç izlenmediyse "İzle".
+  const continuePath = lastLessonId
+    ? `${watchPath}?lesson=${lastLessonId}`
+    : watchPath;
 
   return (
     <div className="flex overflow-hidden rounded-2xl border bg-card shadow-sm">
@@ -122,20 +148,30 @@ function CourseAccessCard({ access, course }) {
           />
         ) : (
           <span className="absolute inset-0 flex items-center justify-center text-muted-foreground">
-            <GraduationCap className="size-7" />
+            <GraduationCap aria-hidden="true" className="size-7" />
           </span>
         )}
       </div>
       <div className="flex min-w-0 flex-1 flex-col gap-2 p-4 sm:p-5">
         <div className="flex items-start justify-between gap-2">
           <Link
-            className="line-clamp-2 font-title-md text-title-md font-semibold text-primary hover:text-burgundy-light"
-            href={`/dashboard/egitimlerim/${course.id}`}
+            className="line-clamp-2 min-w-0 font-title-md text-title-md font-semibold text-primary hover:text-burgundy-light"
+            href={watchPath}
           >
             {course.title}
           </Link>
-          <SourceBadge source={access.source} />
+          <div className="flex shrink-0 flex-wrap justify-end gap-1">
+            {(access.sources ?? [access.source]).map((source) => (
+              <SourceBadge key={source} source={source} />
+            ))}
+          </div>
         </div>
+        {course.is_active === false && (
+          // P10-B12: satıştan kaldırılan kursa sahip olan erişmeye devam eder.
+          <span className="inline-flex self-start items-center rounded-full bg-amber-500/10 px-2.5 py-0.5 text-xs font-medium text-amber-700 dark:text-amber-400">
+            Satıştan kaldırıldı
+          </span>
+        )}
         {course.short_description && (
           <p className="line-clamp-2 font-body-sm text-body-sm text-muted-foreground">
             {course.short_description}
@@ -146,21 +182,23 @@ function CourseAccessCard({ access, course }) {
           <span>
             {sectionsQuery.data
               ? `${sectionCount} bölüm · ${lessonCount} ders`
-              : "İçerik yükleniyor..."}
+              : sectionsQuery.isError
+                ? "İçerik bilgisi alınamadı"
+                : "İçerik yükleniyor..."}
           </span>
           {access.expires_at && (
             <span>Erişim bitişi: {formatDateTr(access.expires_at)}</span>
           )}
         </div>
-        <div className="mt-auto flex items-center justify-between gap-2 pt-2">
-          <StatusBadge active={course.is_active} />
+        <CourseProgressBar progress={progress} />
+        <div className="mt-auto flex items-center justify-end gap-2 pt-2">
           <Button
             className="h-9 rounded-full"
-            render={<Link href={`/dashboard/egitimlerim/${course.id}`} />}
+            render={<Link href={continuePath} />}
             size="sm"
           >
-            <PlayCircle className="size-4" />
-            İzle
+            <PlayCircle aria-hidden="true" className="size-4" />
+            {lastLessonId ? "Devam et" : "İzle"}
           </Button>
         </div>
       </div>

@@ -3,11 +3,13 @@ export const API_BASE_URL = `${
 }/api`;
 
 export class ApiError extends Error {
-  constructor(message, status, errors = null, retryAfter = null) {
+  constructor(message, status, errors = null, retryAfter = null, data = null) {
     super(message);
     this.name = "ApiError";
     this.status = status;
     this.errors = errors;
+    // Hata gövdesinin tamamı (ör. P10-B09 `pending_order_id` gibi ek alanlar)
+    this.data = data && typeof data === "object" ? data : null;
     // 429 yanıtlarında tekrar denemeden önce beklenecek saniye (biliniyorsa)
     this.retryAfter = retryAfter;
   }
@@ -63,7 +65,8 @@ async function request(path, { method = "GET", body, token, headers } = {}) {
       data?.message ?? `İstek başarısız (${response.status})`,
       response.status,
       data?.errors ?? null,
-      retryAfter
+      retryAfter,
+      data
     );
   }
 
@@ -1019,6 +1022,18 @@ export const api = {
   },
   myCourses(token) {
     return request("/v1/my-courses", { token });
+  },
+  // P10-B05: herkese açık müfredat (yalnız başlıklar)
+  publicCourseCurriculum(courseId) {
+    return request(`/v1/courses/${courseId}/curriculum`, { token: null });
+  },
+  // P10-B08: ders ilerlemesi (son izlenen + tamamlandı)
+  lessonProgress(token, lessonId, payload = {}) {
+    return request(`/v1/lessons/${lessonId}/progress`, {
+      method: "POST",
+      body: payload,
+      token,
+    });
   },
   courseSections(token, courseId) {
     return request(`/v1/courses/${courseId}/sections`, { token });

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import {
+  ChevronDown,
   CircleAlert,
   FolderTree,
   Layers,
@@ -15,6 +16,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { getQueryErrorMessage } from "@/lib/query-errors";
+import { cn } from "@/lib/utils";
 import { useAdminCourseQuery } from "@/lib/courses";
 import { CourseInfoForm } from "@/components/courses/course-info-form";
 import { CourseCurriculum } from "@/components/courses/course-curriculum";
@@ -38,6 +40,8 @@ function SectionTitle({ icon: Icon, title, description }) {
 }
 
 export function CourseEditPage({ courseId }) {
+  // P10-B06: Bunny kütüphanesi katlanabilir; liste kendi içinde kayar.
+  const [videosOpen, setVideosOpen] = useState(true);
   const query = useAdminCourseQuery(courseId);
   const course = query.data;
 
@@ -119,14 +123,39 @@ export function CourseEditPage({ courseId }) {
         </Card>
 
         <Card>
-          <CardHeader className="border-b [.border-b]:pb-4">
-            <SectionTitle
-              description="Derslerde kullanmak için video kütüphanesi"
-              icon={Layers}
-              title="Bunny Videolar"
-            />
+          <CardHeader
+            className={videosOpen ? "border-b [.border-b]:pb-4" : undefined}
+          >
+            <div className="flex flex-wrap items-start justify-between gap-2">
+              <SectionTitle
+                description="Derslerde kullanmak için video kütüphanesi"
+                icon={Layers}
+                title="Bunny Videolar"
+              />
+              <Button
+                aria-controls="bunny_videos_panel"
+                aria-expanded={videosOpen}
+                className="h-8"
+                onClick={() => setVideosOpen((current) => !current)}
+                size="sm"
+                type="button"
+                variant="ghost"
+              >
+                <ChevronDown
+                  className={cn(
+                    "size-4 transition-transform",
+                    videosOpen && "rotate-180"
+                  )}
+                />
+                {videosOpen ? "Kütüphaneyi gizle" : "Kütüphaneyi göster"}
+              </Button>
+            </div>
           </CardHeader>
-          <CardContent className="pt-4">
+          <CardContent
+            className="pt-4"
+            hidden={!videosOpen}
+            id="bunny_videos_panel"
+          >
             <BunnyVideosPanel />
           </CardContent>
         </Card>

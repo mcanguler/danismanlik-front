@@ -27,18 +27,43 @@ export const COURSE_ACCESS_SOURCE_BADGE_CLASSES = {
   [COURSE_ACCESS_SOURCES.ADMIN]: "bg-blue-500/10 text-blue-600 dark:text-blue-400",
 };
 
+// P10-B01: Bunny video nesnesi (GET /library/{id}/videos/{guid}) durum kodları:
+// 0 Queued · 1 Processing · 2 Encoding · 3 Transcoding · 4 Finished · 5 Error · 6 UploadFailed.
+// (Webhook belgesindeki kodlar farklıdır; burada video nesnesi esas alınır.)
 export const BUNNY_VIDEO_STATUS_LABELS = {
-  0: "Oluşturuluyor",
-  1: "Yükleniyor",
+  0: "Sırada",
+  1: "İşleniyor",
   2: "İşleniyor",
-  3: "Hazır",
-  4: "Hata",
-  5: "Yükleme Başarısız",
-  6: "Kota Aşıldı",
-  7: "Önbellekte Değil",
-  8: "Yükseltiliyor",
-  9: "Yükseltildi",
+  3: "İşleniyor",
+  4: "Hazır",
+  5: "Hata",
+  6: "Yükleme hatası",
 };
+
+const BUNNY_STATUS_TONE_CLASSES = {
+  ready: "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400",
+  error: "bg-destructive/10 text-destructive",
+  processing: "bg-amber-500/10 text-amber-600 dark:text-amber-400",
+  unknown: "bg-muted text-muted-foreground",
+};
+
+/** Bunny durum kodunu etikete ve renk tonuna çevirir (tek kaynak). */
+export function bunnyVideoStatusInfo(status) {
+  const code = status == null || status === "" ? null : Number(status);
+  let tone = "unknown";
+  if (code === 4) tone = "ready";
+  else if (code === 5 || code === 6) tone = "error";
+  else if (code != null && code >= 0 && code <= 3) tone = "processing";
+  return {
+    label: BUNNY_VIDEO_STATUS_LABELS[code] ?? `Durum: ${code ?? "—"}`,
+    tone,
+    badgeClass: BUNNY_STATUS_TONE_CLASSES[tone],
+  };
+}
+
+export function bunnyVideoStatusText(status) {
+  return bunnyVideoStatusInfo(status).label;
+}
 
 function useToken() {
   return useAuthStore((state) => state.token);
@@ -57,9 +82,11 @@ export function normalizeLesson(item) {
     bunny_video_id: item.bunny_video_id ?? null,
     bunny_library_id:
       item.bunny_library_id != null ? String(item.bunny_library_id) : null,
-    duration: item.duration ?? null,
+    duration: item.duration ?? item.duration_seconds ?? null,
     is_active: Boolean(item.is_active),
-    sort_order: item.sort_order ?? 0,
+    sort_order: item.sort_order ?? item.order ?? 0,
+    // P10-B08: erişimli sections yanıtında gelir; yoksa null (ilerleme desteklenmiyor).
+    completed: typeof item.completed === "boolean" ? item.completed : null,
   };
 }
 
@@ -71,7 +98,7 @@ export function normalizeSection(item) {
   return {
     ...item,
     title: item.title ?? "",
-    sort_order: item.sort_order ?? 0,
+    sort_order: item.sort_order ?? item.order ?? 0,
     lessons,
     lessonsCount: lessons.length,
   };
@@ -107,15 +134,47 @@ export function normalizeCourse(item) {
   };
 }
 
+/** P10-B08: { completed_lessons, total_lessons, percent, last_lesson_id } ya da null. */
+export function normalizeCourseProgress(value) {
+  if (!value || typeof value !== "object") return null;
+  const total = Number(value.total_lessons ?? 0) || 0;
+  const completed = Number(value.completed_lessons ?? 0) || 0;
+  const rawPercent = Number(value.percent);
+  const percent = Number.isFinite(rawPercent)
+    ? rawPercent
+    : total > 0
+      ? Math.round((completed / total) * 100)
+      : 0;
+  return {
+    completed_lessons: completed,
+    total_lessons: total,
+    percent: Math.min(100, Math.max(0, Math.round(percent))),
+    last_lesson_id: value.last_lesson_id ?? null,
+  };
+}
+
 export function normalizeCourseUser(item) {
   if (!item || typeof item !== "object") return null;
+  const source = item.source ?? COURSE_ACCESS_SOURCES.ADMIN;
+  const sources = asArray(item.sources).filter(Boolean);
   return {
     ...item,
-    source: item.source ?? COURSE_ACCESS_SOURCES.ADMIN,
+    source,
+    // P10-B10: kaynak bazlı erişim; eski yanıtta yalnız `source` vardır.
+    sources: sources.length > 0 ? sources : [source],
+    // P10-B10: alan yoksa (eski backend) kaldırma serbest kabul edilir.
+    can_revoke: item.can_revoke !== false,
     user: item.user ?? null,
     purchased_at: item.purchased_at ?? null,
     expires_at: item.expires_at ?? null,
+    progress: normalizeCourseProgress(item.progress),
   };
+}
+
+/** /my-courses satırının kurs kimliği (course_id ya da course.id). */
+export function courseAccessCourseId(access) {
+  const id = access?.course_id ?? access?.course?.id;
+  return id == null ? null : Number(id);
 }
 
 export function normalizeBunnyVideo(item) {
@@ -213,6 +272,10 @@ export function lessonVideoKey(lessonId) {
   return ["lesson-video", String(lessonId)];
 }
 
+export function publicCurriculumKey(courseId) {
+  return ["course-curriculum", "public", String(courseId)];
+}
+
 export function useMyCoursesQuery(options = {}) {  const token = useToken();
 
   return useQuery({
@@ -281,6 +344,86 @@ export function useCourseSectionsQuery(courseId, options = {}) {
     },
     enabled: (options.enabled ?? true) !== false && Boolean(token && courseId),
     retry: false,
+  });
+}
+
+/**
+ * P10-B05: herkese açık müfredat (yalnız bölüm ve ders başlıkları; video yok).
+ * Oturum gerektirmez; ziyaretçi ve kursa sahip olmayan müşteri aynı veriyi görür.
+ */
+export function usePublicCurriculumQuery(courseId, options = {}) {
+  return useQuery({
+    queryKey: publicCurriculumKey(courseId),
+    queryFn: async () => {
+      const payload = await api.publicCourseCurriculum(courseId);
+      const data = payload?.data;
+      if (!Array.isArray(data)) {
+        throw new ApiError("Beklenmeyen yanıt formatı");
+      }
+      return data
+        .map(normalizeSection)
+        .filter(Boolean)
+        .sort((a, b) => a.sort_order - b.sort_order);
+    },
+    enabled: (options.enabled ?? true) !== false && Boolean(courseId),
+    retry: false,
+    staleTime: 60 * 1000,
+  });
+}
+
+/**
+ * P10-B08: ders ilerlemesi. `completed` verilmezse yalnız "son izlenen ders"
+ * güncellenir. Yanıttaki course_progress, /my-courses önbelleğine yazılır;
+ * tamamlandı bilgisi sections önbelleğine işlenir.
+ */
+export function useLessonProgress(courseId) {
+  const queryClient = useQueryClient();
+  const token = useToken();
+
+  return useMutation({
+    mutationFn: async ({ lessonId, completed }) =>
+      api.lessonProgress(
+        token,
+        lessonId,
+        typeof completed === "boolean" ? { completed } : {}
+      ),
+    onSuccess: (payload, { lessonId, completed }) => {
+      const data = payload?.data ?? null;
+      const doneValue =
+        typeof data?.completed === "boolean"
+          ? data.completed
+          : typeof completed === "boolean"
+            ? completed
+            : null;
+      if (doneValue != null) {
+        queryClient.setQueryData(courseSectionsKey(courseId), (sections) =>
+          Array.isArray(sections)
+            ? sections.map((section) => ({
+                ...section,
+                lessons: section.lessons.map((lesson) =>
+                  lesson.id === lessonId
+                    ? { ...lesson, completed: doneValue }
+                    : lesson
+                ),
+              }))
+            : sections
+        );
+      }
+      const progress = normalizeCourseProgress(data?.course_progress);
+      if (progress) {
+        queryClient.setQueryData([...myCoursesQueryKey], (accesses) =>
+          Array.isArray(accesses)
+            ? accesses.map((access) =>
+                courseAccessCourseId(access) === Number(courseId)
+                  ? { ...access, progress }
+                  : access
+              )
+            : accesses
+        );
+      } else if (doneValue != null) {
+        queryClient.invalidateQueries({ queryKey: myCoursesQueryKey });
+      }
+    },
   });
 }
 

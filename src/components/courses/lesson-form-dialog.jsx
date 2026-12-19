@@ -30,7 +30,7 @@ import { ApiError } from "@/lib/api";
 import { toast } from "@/components/ui/toast";
 import { cn } from "@/lib/utils";
 import {
-  BUNNY_VIDEO_STATUS_LABELS,
+  bunnyVideoStatusText,
   formatLessonDuration,
   normalizeBunnyVideo,
   useBunnyVideoQuery,
@@ -46,10 +46,7 @@ function getErrorMessage(error) {
 }
 
 function bunnyStatusText(video) {
-  if (video.status === 3) return "Hazır";
-  return (
-    BUNNY_VIDEO_STATUS_LABELS[video.status] ?? `Durum: ${video.status ?? "—"}`
-  );
+  return bunnyVideoStatusText(video.status);
 }
 
 function VideoThumbnail({ video, className }) {

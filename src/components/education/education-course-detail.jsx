@@ -32,9 +32,12 @@ import { useAuth } from "@/lib/auth-hooks";
 import { useCreateOrder } from "@/lib/orders";
 import { useAddCartItem } from "@/lib/products";
 import {
+  courseAccessCourseId,
   formatLessonDuration as formatDuration,
   useCourseSectionsQuery,
+  useMyCoursesQuery,
   usePublicCoursesQuery,
+  usePublicCurriculumQuery,
 } from "@/lib/courses";
 
 // Eğitim: ön bilgilendirme, mesafeli satış ve eğitim sözleşmesi.
@@ -52,54 +55,76 @@ function resolveCourseFromList(courses, param) {
   );
 }
 
-function LessonRow({ lesson, active, onPlay, playable }) {
+function LessonRow({ lesson, href }) {
   const duration = formatDuration(lesson.duration);
-  return (
-    <button
-      className={cn(
-        "flex w-full items-center gap-3 rounded-xl border px-3.5 py-2.5 text-left transition-colors",
-        active
-          ? "border-primary-container bg-blush-surface"
-          : "border-border-delicate bg-canvas-pure hover:bg-surface-container-low"
-      )}
-      disabled={!playable}
-      onClick={onPlay}
-      type="button"
-    >
+  const completed = lesson.completed === true;
+  const content = (
+    <>
       <span
         className={cn(
           "flex size-7 shrink-0 items-center justify-center rounded-full",
-          active ? "bg-primary-container text-on-primary" : "bg-blush-surface text-primary-container"
+          completed
+            ? "bg-emerald-500/10 text-emerald-600"
+            : "bg-blush-surface text-primary-container"
         )}
       >
-        <PlayCircle className="size-4" />
+        {completed ? (
+          <CircleCheck aria-hidden="true" className="size-4" />
+        ) : href ? (
+          <PlayCircle aria-hidden="true" className="size-4" />
+        ) : (
+          <Lock aria-hidden="true" className="size-3.5" />
+        )}
       </span>
       <span className="min-w-0 flex-1">
         <span className="block truncate font-body-md text-body-md font-medium text-on-surface">
           {lesson.title}
         </span>
-        {duration && (
+        {(duration || completed) && (
           <span className="block font-label-sm text-label-sm text-on-surface-variant">
-            Süre: {duration}
+            {[duration ? `Süre: ${duration}` : null, completed ? "Tamamlandı" : null]
+              .filter(Boolean)
+              .join(" · ")}
           </span>
         )}
       </span>
-    </button>
+    </>
+  );
+
+  // Kursa sahip kullanıcı dersi doğrudan oynatıcıda açar; diğerleri yalnız başlığı görür.
+  if (href) {
+    return (
+      <Link
+        className="flex w-full items-center gap-3 rounded-xl border border-border-delicate bg-canvas-pure px-3.5 py-2.5 text-left transition-colors hover:bg-surface-container-low"
+        href={href}
+      >
+        {content}
+      </Link>
+    );
+  }
+
+  return (
+    <div className="flex w-full items-center gap-3 rounded-xl border border-border-delicate bg-canvas-pure px-3.5 py-2.5 text-left">
+      {content}
+    </div>
   );
 }
 
-function SectionCard({ section, activeLessonId, onSelectLesson, playable }) {
+function SectionCard({ section, lessonHref }) {
   const [open, setOpen] = useState(false);
+  const panelId = `curriculum-section-${section.id}`;
 
   return (
     <div className="overflow-hidden rounded-2xl border border-border-delicate bg-canvas-pure">
       <button
+        aria-controls={panelId}
+        aria-expanded={open}
         className="flex w-full items-center gap-3 px-4 py-3.5 text-left transition-colors hover:bg-surface-container-low"
         onClick={() => setOpen((current) => !current)}
         type="button"
       >
         <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-blush-surface text-primary-container">
-          <Layers className="size-4" />
+          <Layers aria-hidden="true" className="size-4" />
         </span>
         <span className="min-w-0 flex-1">
           <span className="block truncate font-title-sm text-title-sm font-semibold text-primary">
@@ -110,11 +135,12 @@ function SectionCard({ section, activeLessonId, onSelectLesson, playable }) {
           </span>
         </span>
         <ChevronRight
+          aria-hidden="true"
           className={cn("size-4 shrink-0 text-on-surface-variant transition-transform", open && "rotate-90")}
         />
       </button>
       {open && (
-        <div className="flex flex-col gap-2 border-t border-border-delicate p-3">
+        <div className="flex flex-col gap-2 border-t border-border-delicate p-3" id={panelId}>
           {section.lessons.length === 0 ? (
             <p className="py-2 text-center font-label-sm text-label-sm text-on-surface-variant">
               Bu bölümde henüz ders yok
@@ -122,11 +148,9 @@ function SectionCard({ section, activeLessonId, onSelectLesson, playable }) {
           ) : (
             section.lessons.map((lesson) => (
               <LessonRow
-                active={activeLessonId === lesson.id}
+                href={lessonHref ? lessonHref(lesson) : null}
                 key={lesson.id}
                 lesson={lesson}
-                onPlay={() => onSelectLesson(lesson)}
-                playable={playable}
               />
             ))
           )}
@@ -136,28 +160,45 @@ function SectionCard({ section, activeLessonId, onSelectLesson, playable }) {
   );
 }
 
-function CurriculumPanel({ course }) {
-  const sectionsQuery = useCourseSectionsQuery(course.id);
-  const sections = sectionsQuery.data ?? [];
-  const error = sectionsQuery.error;
+/**
+ * P10-B05: müfredat başlıkları herkese açık. Ziyaretçi ve kursa sahip olmayan
+ * müşteri aynı herkese açık müfredatı görür; kursa sahip kullanıcı erişimli
+ * bölümler uç noktasını kullanır (tamamlandı işaretleriyle).
+ */
+function CurriculumPanel({ course, owned }) {
+  const publicQuery = usePublicCurriculumQuery(course.id, { enabled: !owned });
+  const ownerQuery = useCourseSectionsQuery(course.id, { enabled: owned });
+  const query = owned ? ownerQuery : publicQuery;
+  const sections = query.data ?? [];
+  const error = query.error;
 
+  // Herkese açık uç yoksa / erişilemiyorsa sonsuz çark yerine kilit mesajı.
   const locked =
-    error instanceof ApiError && (error.status === 401 || error.status === 403);
+    error instanceof ApiError &&
+    (error.status === 401 || error.status === 403 || (!owned && error.status === 404));
+
+  const lessonHref = owned
+    ? (lesson) => `/dashboard/egitimlerim/${course.id}?lesson=${lesson.id}`
+    : null;
 
   return (
     <div className="rounded-3xl border border-border-delicate bg-surface-container-low p-6 sm:p-8">
       <div className="mb-5 flex items-center gap-2 font-label-md text-label-md font-semibold uppercase tracking-[0.08em] text-secondary">
-        <Layers className="size-4" />
+        <Layers aria-hidden="true" className="size-4" />
         <span>Eğitim İçeriği</span>
       </div>
-      {sectionsQuery.isPending && (
+      {query.isPending && query.fetchStatus !== "idle" && (
         <div className="flex justify-center py-10">
-          <LoaderCircle className="size-5 animate-spin text-muted-foreground" />
+          <LoaderCircle
+            aria-label="Müfredat yükleniyor"
+            className="size-5 animate-spin text-muted-foreground"
+            role="status"
+          />
         </div>
       )}
       {locked && (
         <div className="flex flex-col items-center gap-3 rounded-2xl border border-dashed border-outline-variant bg-canvas-pure px-4 py-10 text-center">
-          <Lock className="size-7 text-accent-gold" />
+          <Lock aria-hidden="true" className="size-7 text-accent-gold" />
           <p className="font-title-sm text-title-sm font-semibold text-primary">
             Müfredat kayıt sonrası açılır
           </p>
@@ -167,34 +208,57 @@ function CurriculumPanel({ course }) {
           </p>
         </div>
       )}
-      {!locked && sectionsQuery.isError && (
-        <p className="font-body-md text-body-md text-on-surface-variant">
-          Müfredat yüklenemedi. Lütfen tekrar deneyin.
-        </p>
+      {!locked && query.isError && (
+        <div className="flex flex-col items-start gap-3">
+          <p className="font-body-md text-body-md text-on-surface-variant">
+            Müfredat yüklenemedi. Lütfen tekrar deneyin.
+          </p>
+          <Button onClick={() => query.refetch()} size="sm" type="button" variant="outline">
+            Tekrar Dene
+          </Button>
+        </div>
       )}
-      {!locked && sections.length === 0 && !sectionsQuery.isPending && !sectionsQuery.isError && (
+      {!locked && query.isSuccess && sections.length === 0 && (
         <p className="font-body-md text-body-md text-on-surface-variant">
           Bu eğitim için henüz yayınlanmış bir içerik yok.
         </p>
       )}
       {!locked && sections.length > 0 && (
-        <div className="flex flex-col gap-3">
-          {sections.map((section) => (
-            <SectionCard
-              activeLessonId={null}
-              key={section.id}
-              onSelectLesson={() => {}}
-              playable={false}
-              section={section}
-            />
-          ))}
-        </div>
+        <>
+          {!owned && (
+            <p className="mb-3 font-body-sm text-body-sm text-on-surface-variant">
+              Ders videoları kayıt sonrası açılır.
+            </p>
+          )}
+          <div className="flex flex-col gap-3">
+            {sections.map((section) => (
+              <SectionCard key={section.id} lessonHref={lessonHref} section={section} />
+            ))}
+          </div>
+        </>
       )}
     </div>
   );
 }
 
-function PurchasePanel({ course, hasAccess }) {
+/** Cart / sipariş hatasından bekleyen sipariş kimliğini çıkarır (P10-B09). */
+function pendingOrderIdFromError(error) {
+  if (!(error instanceof ApiError)) return null;
+  const raw =
+    error.data?.pending_order_id ??
+    error.errors?.pending_order_id ??
+    error.data?.data?.pending_order_id ??
+    null;
+  const value = Array.isArray(raw) ? raw[0] : raw;
+  const id = Number(value);
+  return Number.isFinite(id) && id > 0 ? id : null;
+}
+
+function customerOrderPath(orderId) {
+  return `/dashboard/customer/siparislerim/${orderId}`;
+}
+
+function PurchasePanel({ course, ownership }) {
   const router = useRouter();
   const { status, user } = useAuth();
   const createOrder = useCreateOrder();
@@ -202,10 +266,14 @@ function PurchasePanel({ course, hasAccess }) {
   const [dialogOpen, setDialogOpen] = useState(false);
   const [addingToCart, setAddingToCart] = useState(false);
   const [contractAccepted, setContractAccepted] = useState(false);
+  const [pendingOrder, setPendingOrder] = useState(null);
 
+  const hasAccess = ownership.owned;
+  const accessPending = ownership.pending;
   const price = formatPrice(course.effective_price);
   const originalPrice = course.has_discount ? formatPrice(course.price) : null;
   const isCustomer = user?.role === ROLES.CUSTOMER;
+  const watchPath = `/dashboard/egitimlerim/${course.id}`;
 
   const handleAddToCart = async () => {
     if (status === "loading") return;
@@ -219,6 +287,7 @@ function PurchasePanel({ course, hasAccess }) {
       return;
     }
     setAddingToCart(true);
+    setPendingOrder(null);
     try {
       await addCartItem.mutateAsync({
         item_type: "COURSE",
@@ -239,6 +308,24 @@ function PurchasePanel({ course, hasAccess }) {
         type: "success",
       });
     } catch (error) {
+      // P10-B09: aynı kurs için bekleyen sipariş varsa sepete eklenmez;
+      // kullanıcı mevcut siparişe yönlendirilir.
+      const pendingOrderId = pendingOrderIdFromError(error);
+      if (pendingOrderId) {
+        const message =
+          error?.message || "Bu kurs için bekleyen bir siparişiniz var.";
+        setPendingOrder({ id: pendingOrderId, message });
+        toast.add({
+          title: "Bekleyen siparişiniz var",
+          description: message,
+          type: "info",
+          actionProps: {
+            children: "Siparişe Git",
+            onClick: () => router.push(customerOrderPath(pendingOrderId)),
+          },
+        });
+        return;
+      }
       toast.add({
         title: "Sepete eklenemedi",
         description:
@@ -279,6 +366,17 @@ function PurchasePanel({ course, hasAccess }) {
         contract_accepted: true,
       });
     } catch (error) {
+      const pendingOrderId = pendingOrderIdFromError(error);
+      if (pendingOrderId) {
+        setDialogOpen(false);
+        toast.add({
+          title: "Bekleyen siparişiniz var",
+          description: "Bu kurs için bekleyen siparişiniz açıldı.",
+          type: "info",
+        });
+        router.push(`/odeme/${pendingOrderId}`);
+        return;
+      }
       toast.add({
         title: "Kayıt oluşturulamadı",
         description: error?.message ?? "Bir sorun oluştu, lütfen tekrar deneyin.",
@@ -287,11 +385,20 @@ function PurchasePanel({ course, hasAccess }) {
       return;
     }
     setDialogOpen(false);
-    toast.add({
-      title: "Kayıt oluşturuldu",
-      description: "Güvenli ödeme ekranına yönlendiriliyorsunuz.",
-      type: "info",
-    });
+    // P10-B09: aynı kurs için bekleyen sipariş varsa backend onu döndürür.
+    toast.add(
+      order.reused
+        ? {
+            title: "Bekleyen siparişiniz var",
+            description: "Bu kurs için bekleyen siparişiniz açıldı.",
+            type: "info",
+          }
+        : {
+            title: "Kayıt oluşturuldu",
+            description: "Güvenli ödeme ekranına yönlendiriliyorsunuz.",
+            type: "info",
+          }
+    );
     try {
       router.push(`/odeme/${order.id}`);
     } catch (error) {
@@ -305,7 +412,7 @@ function PurchasePanel({ course, hasAccess }) {
         <span className="font-label-sm text-label-sm font-semibold uppercase tracking-wider text-secondary">
           Eğitim Bedeli
         </span>
-        <div className="flex items-baseline gap-2">
+        <div className="flex flex-wrap items-baseline gap-2">
           <span className="font-headline-lg text-headline-lg font-bold text-primary">
             {price}
           </span>
@@ -318,72 +425,106 @@ function PurchasePanel({ course, hasAccess }) {
       </div>
       <ul className="mt-4 flex flex-col gap-2.5 font-body-sm text-body-sm text-on-surface-variant">
         <li className="flex items-center gap-2">
-          <BadgeCheck className="size-4 shrink-0 text-primary-container" />
+          <BadgeCheck aria-hidden="true" className="size-4 shrink-0 text-primary-container" />
           Tüm bölüm ve derslere kayıt sonrası erişim
         </li>
         <li className="flex items-center gap-2">
-          <PlayCircle className="size-4 shrink-0 text-primary-container" />
+          <PlayCircle aria-hidden="true" className="size-4 shrink-0 text-primary-container" />
           Web ve mobil üzerinden 7/24 izleme
         </li>
         <li className="flex items-center gap-2">
-          <ShieldCheck className="size-4 shrink-0 text-primary-container" />
+          <ShieldCheck aria-hidden="true" className="size-4 shrink-0 text-primary-container" />
           PayTR altyapısı ile güvenli ödeme
         </li>
       </ul>
-      {!hasAccess && (
-        <div className="mt-5">
-          <ContractAcceptance
-            itemTypes={COURSE_ITEM_TYPES}
-            onCheckedChange={setContractAccepted}
-          />
-        </div>
-      )}
       {hasAccess ? (
-        <Button
-          className="mt-5 h-12 w-full rounded-full text-base"
-          disabled
-          type="button"
-          variant="outline"
-        >
-          <CircleCheck className="size-4 text-emerald-600" />
-          Bu eğitime erişiminiz var
-        </Button>
+        // P10-B03: kursa sahip kullanıcı tekrar kayıt / sepet düğmesi görmez.
+        <div className="mt-5 flex flex-col gap-3">
+          <div
+            className="flex items-start gap-2 rounded-2xl border border-emerald-500/30 bg-emerald-500/5 px-4 py-3"
+            role="status"
+          >
+            <CircleCheck aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-emerald-600" />
+            <div className="min-w-0">
+              <p className="font-title-sm text-title-sm font-semibold text-primary">
+                Zaten kayıtlısınız
+              </p>
+              <p className="font-body-sm text-body-sm text-on-surface-variant">
+                Bu eğitim hesabınıza tanımlı. Kaldığınız yerden izlemeye devam edebilirsiniz.
+              </p>
+            </div>
+          </div>
+          <Link className={cn(CARD_CTA_CLASS, "h-12 w-full rounded-full text-base")} href={watchPath}>
+            <PlayCircle aria-hidden="true" className="size-4" />
+            Eğitime Git
+          </Link>
+        </div>
       ) : (
         <>
+          <div className="mt-5">
+            <ContractAcceptance
+              itemTypes={COURSE_ITEM_TYPES}
+              onCheckedChange={setContractAccepted}
+            />
+          </div>
           <Button
             className="mt-5 h-12 w-full rounded-full text-base"
             disabled={
-              status === "loading" || createOrder.isPending || !contractAccepted
+              status === "loading" ||
+              accessPending ||
+              createOrder.isPending ||
+              !contractAccepted
             }
             onClick={handleBuyClick}
             type="button"
           >
             {createOrder.isPending ? (
-              <LoaderCircle className="size-4 animate-spin" />
+              <LoaderCircle aria-hidden="true" className="size-4 animate-spin" />
             ) : (
-              <Sparkles className="size-4" />
+              <Sparkles aria-hidden="true" className="size-4" />
             )}
             {createOrder.isPending ? "Yönlendiriliyorsunuz..." : "Eğitime Hemen Kaydol"}
           </Button>
           <Button
             className="mt-3 h-12 w-full rounded-full text-base"
             variant="outline"
-            disabled={status === "loading" || addingToCart}
+            disabled={status === "loading" || accessPending || addingToCart}
             onClick={handleAddToCart}
             type="button"
           >
             {addingToCart ? (
-              <LoaderCircle className="size-4 animate-spin" />
+              <LoaderCircle aria-hidden="true" className="size-4 animate-spin" />
             ) : (
-              <ShoppingBag className="size-4" />
+              <ShoppingBag aria-hidden="true" className="size-4" />
             )}
             {addingToCart ? "Sepete ekleniyor..." : "Sepete Ekle"}
           </Button>
+          {pendingOrder && (
+            <div
+              className="mt-3 flex flex-col gap-2 rounded-2xl border border-amber-500/30 bg-amber-500/5 px-4 py-3"
+              role="status"
+            >
+              <p className="flex items-start gap-2 font-body-sm text-body-sm text-on-surface">
+                <CircleAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-amber-600" />
+                {pendingOrder.message}
+              </p>
+              <Button
+                className="self-start"
+                render={<Link href={customerOrderPath(pendingOrder.id)} />}
+                size="sm"
+                variant="outline"
+              >
+                Bekleyen Siparişe Git
+              </Button>
+            </div>
+          )}
         </>
       )}
-      <p className="mt-3 text-center font-label-sm text-label-sm text-on-surface-variant">
-        Kayıt sonrası içerikler anında hesabınıza tanımlanır.
-      </p>
+      {!hasAccess && (
+        <p className="mt-3 text-center font-label-sm text-label-sm text-on-surface-variant">
+          Kayıt sonrası içerikler anında hesabınıza tanımlanır.
+        </p>
+      )}
 
       <SiteConfirmModal
         confirmDisabled={!contractAccepted}
@@ -399,6 +540,28 @@ function PurchasePanel({ course, hasAccess }) {
       />
     </div>
   );
+}
+
+/**
+ * P10-B03: kursa sahiplik. Önce yanıttaki `has_access` (varsa true), yoksa
+ * oturum açmış müşteri için /my-courses listesine bakılır.
+ */
+function useCourseOwnership(course) {
+  const { status, user } = useAuth();
+  const isCustomer = status === "authenticated" && user?.role === ROLES.CUSTOMER;
+  const flagged = course?.has_access === true;
+  const myCoursesQuery = useMyCoursesQuery({ enabled: isCustomer && !flagged });
+  const access =
+    (myCoursesQuery.data ?? []).find(
+      (item) => courseAccessCourseId(item) === Number(course?.id)
+    ) ?? null;
+  return {
+    owned: flagged || Boolean(access),
+    pending:
+      status === "loading" ||
+      (isCustomer && !flagged && myCoursesQuery.isPending),
+    access,
+  };
 }
 
 const FAQS = [
@@ -455,6 +618,7 @@ export function EducationCourseDetail({ slug, initialCourses = [] }) {
   });
   const courses = listQuery.data ?? [];
   const course = resolveCourseFromList(courses, slug);
+  const ownership = useCourseOwnership(course);
 
   return (
     <ServicesPageShell>
@@ -527,7 +691,7 @@ export function EducationCourseDetail({ slug, initialCourses = [] }) {
                   </div>
                 )}
 
-                <CurriculumPanel course={course} />
+                <CurriculumPanel course={course} owned={ownership.owned} />
 
                 {(course.description || course.content) && (
                   <div className="rounded-3xl border border-border-delicate bg-canvas-pure p-6 sm:p-8">
@@ -555,7 +719,7 @@ export function EducationCourseDetail({ slug, initialCourses = [] }) {
                         : "Her an erişilebilir online eğitim"}
                     </span>
                   </div>
-                  <PurchasePanel course={course} />
+                  <PurchasePanel course={course} ownership={ownership} />
                 </div>
               </div>
             </div>

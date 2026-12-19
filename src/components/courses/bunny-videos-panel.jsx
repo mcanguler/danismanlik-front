@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import {
+  ChevronDown,
   CircleAlert,
   HardDriveUpload,
   ImageOff,
@@ -27,7 +28,7 @@ import { ApiError } from "@/lib/api";
 import { toast } from "@/components/ui/toast";
 import { cn } from "@/lib/utils";
 import {
-  BUNNY_VIDEO_STATUS_LABELS,
+  bunnyVideoStatusInfo,
   formatLessonDuration,
   normalizeBunnyVideo,
   useBunnyVideosQuery,
@@ -40,20 +41,6 @@ function getErrorMessage(error) {
   return "Beklenmeyen bir hata oluştu";
 }
 
-function bunnyStatusBadgeClass(status) {
-  if (status === 3) {
-    return "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400";
-  }
-  if (status === 4 || status === 5 || status === 6) {
-    return "bg-destructive/10 text-destructive";
-  }
-  return "bg-amber-500/10 text-amber-600 dark:text-amber-400";
-}
-
-function bunnyStatusText(status) {
-  if (status === 3) return "Hazır";
-  return BUNNY_VIDEO_STATUS_LABELS[status] ?? `Durum: ${status ?? "—"}`;
-}
 
 function VideoThumb({ video }) {
   if (video.thumbnail_url) {
@@ -74,14 +61,14 @@ function VideoThumb({ video }) {
 }
 
 function BunnyVideoRow({ video, onDelete }) {
+  const status = bunnyVideoStatusInfo(video.status);
   return (
-    <div className="flex items-center gap-3 rounded-lg border bg-background px-3 py-2.5">
+    <div className="flex items-center gap-3 rounded-lg border bg-background px-3 py-2">
       <VideoThumb video={video} />
       <div className="min-w-0 flex-1">
         <p className="truncate text-sm font-medium">{video.title || video.guid}</p>
         <p className="mt-0.5 truncate text-xs text-muted-foreground">
           {[
-            bunnyStatusText(video.status),
             video.length ? formatLessonDuration(video.length) : null,
             video.guid,
           ]
@@ -92,10 +79,10 @@ function BunnyVideoRow({ video, onDelete }) {
       <span
         className={cn(
           "inline-flex shrink-0 items-center rounded-full px-2.5 py-0.5 text-xs font-medium",
-          bunnyStatusBadgeClass(video.status)
+          status.badgeClass
         )}
       >
-        {bunnyStatusText(video.status)}
+        {status.label}
       </span>
       <Button
         variant="ghost"
@@ -117,6 +104,8 @@ export function BunnyVideosPanel() {
   const [file, setFile] = useState(null);
   const [progress, setProgress] = useState(0);
   const [deleting, setDeleting] = useState(null);
+  // P10-B06: yükleme formu varsayılan kapalı; liste kendi içinde kayar.
+  const [uploadOpen, setUploadOpen] = useState(false);
 
   const query = useBunnyVideosQuery({
     page,
@@ -159,6 +148,7 @@ export function BunnyVideosPanel() {
           setUploadTitle("");
           setProgress(0);
           setPage(1);
+          setUploadOpen(false);
         },
         onError: (error) => {
           toast.add({
@@ -192,7 +182,30 @@ export function BunnyVideosPanel() {
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex flex-col gap-3 rounded-xl border border-dashed p-4">
+      <Button
+        aria-controls="bunny_upload_form"
+        aria-expanded={uploadOpen || upload.isPending}
+        className="h-9 self-start"
+        onClick={() => setUploadOpen((current) => !current)}
+        type="button"
+        variant="outline"
+      >
+        <HardDriveUpload className="size-4" />
+        Kütüphaneye Video Yükle
+        <ChevronDown
+          className={cn(
+            "size-4 transition-transform",
+            (uploadOpen || upload.isPending) && "rotate-180"
+          )}
+        />
+      </Button>
+      <div
+        className={cn(
+          "flex flex-col gap-3 rounded-xl border border-dashed p-4",
+          !(uploadOpen || upload.isPending) && "hidden"
+        )}
+        id="bunny_upload_form"
+      >
         <div className="grid gap-3 sm:grid-cols-2">
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="bunny_panel_title">Video Başlığı</Label>
@@ -252,6 +265,7 @@ export function BunnyVideosPanel() {
         <div className="relative">
           <Search className="absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
           <Input
+            aria-label="Video ara"
             className="w-48 pl-8"
             onChange={(event) => {
               setSearch(event.target.value);
@@ -269,7 +283,12 @@ export function BunnyVideosPanel() {
         )}
       </div>
 
-      <div className="flex flex-col gap-2">
+      <div
+        aria-label="Bunny video listesi"
+        className="flex max-h-[28rem] flex-col gap-2 overflow-y-auto pr-1"
+        role="region"
+        tabIndex={0}
+      >
         {query.isPending && (
           <div className="flex justify-center py-10">
             <LoaderCircle className="size-5 animate-spin text-muted-foreground" />
@@ -310,32 +329,32 @@ export function BunnyVideosPanel() {
               onDelete={setDeleting}
             />
           ))}
-
-        {meta && meta.totalItems > meta.perPage && (
-          <div className="flex items-center justify-center gap-3">
-            <Button
-              disabled={meta.currentPage <= 1}
-              onClick={() => setPage((current) => current - 1)}
-              size="sm"
-              variant="outline"
-            >
-              Önceki
-            </Button>
-            <span className="text-sm text-muted-foreground">
-              Sayfa {meta.currentPage} /{" "}
-              {Math.max(1, Math.ceil(meta.totalItems / meta.perPage))}
-            </span>
-            <Button
-              disabled={meta.currentPage * meta.perPage >= meta.totalItems}
-              onClick={() => setPage((current) => current + 1)}
-              size="sm"
-              variant="outline"
-            >
-              Sonraki
-            </Button>
-          </div>
-        )}
       </div>
+
+      {meta && meta.totalItems > meta.perPage && (
+        <div className="flex items-center justify-center gap-3">
+          <Button
+            disabled={meta.currentPage <= 1}
+            onClick={() => setPage((current) => current - 1)}
+            size="sm"
+            variant="outline"
+          >
+            Önceki
+          </Button>
+          <span className="text-sm text-muted-foreground">
+            Sayfa {meta.currentPage} /{" "}
+            {Math.max(1, Math.ceil(meta.totalItems / meta.perPage))}
+          </span>
+          <Button
+            disabled={meta.currentPage * meta.perPage >= meta.totalItems}
+            onClick={() => setPage((current) => current + 1)}
+            size="sm"
+            variant="outline"
+          >
+            Sonraki
+          </Button>
+        </div>
+      )}
 
       <AlertDialog
         open={Boolean(deleting)}
