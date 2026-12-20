@@ -41,8 +41,8 @@ export function KvkkPageModal({ open, onOpenChange }) {
     >
         {open && !slug ? (
           <p className="text-sm text-muted-foreground">
-            KVKK metni henüz yapılandırılmadı. Yönetim panelinde
-            &quot;kvkk-modal-page&quot; ayarına sayfa adresi (slug) girilmelidir.
+            KVKK aydınlatma metni şu an görüntülenemiyor. Lütfen daha sonra
+            tekrar deneyin ya da bizimle iletişime geçin.
           </p>
         ) : null}
         {open && slug && pageQuery.isPending ? (

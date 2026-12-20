@@ -1,7 +1,7 @@
 "use client";
 
-import { useState } from "react";
-import { useRouter } from "next/navigation";
+import { Suspense, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import { LoaderCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -15,17 +15,9 @@ import {
   useUpdateSetting,
 } from "@/lib/settings";
 import { AdminFormPage } from "@/components/admin/admin-form-page";
+import { settingInfo } from "@/lib/setting-catalog";
 
 const LIST_PATH = "/dashboard/admin/ayarlar";
-
-const EXAMPLE_KEYS = [
-  "site_name",
-  "site_description",
-  "contact.phone",
-  "contact.email",
-  "social.instagram",
-  "footer.copyright",
-];
 
 function getErrorMessage(error) {
   if (error instanceof ApiError) return error.message;
@@ -41,9 +33,17 @@ export function SettingCreatePage() {
       description="Site genelinde kullanılacak bir ayar tanımlayın"
       cardTitle="Ayar Bilgileri"
     >
-      <SettingForm />
+      <Suspense fallback={<SettingForm />}>
+        <PresetSettingForm />
+      </Suspense>
     </AdminFormPage>
   );
+}
+
+// "Eklenmemiş iletişim ayarları" düğmeleri anahtarı ?key= ile gönderir.
+function PresetSettingForm() {
+  const presetKey = useSearchParams().get("key") ?? "";
+  return <SettingForm key={presetKey} presetKey={presetKey} />;
 }
 
 export function SettingEditPage({ id, query }) {
@@ -87,15 +87,16 @@ export function SettingEditPage({ id, query }) {
   );
 }
 
-function SettingForm({ isEdit = false, setting = null }) {
+function SettingForm({ isEdit = false, setting = null, presetKey = "" }) {
   const router = useRouter();
   const create = useCreateSetting();
   const update = useUpdateSetting();
   const mutation = isEdit ? update : create;
-  const [key, setKey] = useState(setting?.key ?? "");
+  const [key, setKey] = useState(setting?.key ?? presetKey);
   const [value, setValue] = useState(setting?.value ?? "");
   const [fieldErrors, setFieldErrors] = useState({});
   const [error, setError] = useState("");
+  const info = settingInfo(key.trim());
 
   const handleSubmit = (event) => {
     event.preventDefault();
@@ -103,7 +104,7 @@ function SettingForm({ isEdit = false, setting = null }) {
     setError("");
 
     const nextErrors = {};
-    if (!key.trim()) nextErrors.key = "Key zorunludur";
+    if (!key.trim()) nextErrors.key = "Anahtar zorunludur";
     if (Object.keys(nextErrors).length > 0) {
       setFieldErrors(nextErrors);
       return;
@@ -152,7 +153,7 @@ function SettingForm({ isEdit = false, setting = null }) {
   return (
     <form className="flex flex-col gap-4" noValidate onSubmit={handleSubmit}>
       <div className="flex flex-col gap-1.5">
-        <Label htmlFor="setting_key">Key</Label>
+        <Label htmlFor="setting_key">Anahtar</Label>
         <Input
           aria-invalid={Boolean(fieldErrors.key)}
           id="setting_key"
@@ -165,16 +166,24 @@ function SettingForm({ isEdit = false, setting = null }) {
           type="text"
           value={key}
         />
-        <p className="text-xs text-muted-foreground">
-          Gruplama için nokta notasyonu kullanabilirsiniz. Örnek:{" "}
-          {EXAMPLE_KEYS.slice(0, 3).join(", ")}
-        </p>
+        {info ? (
+          <p className="text-xs text-muted-foreground">
+            <span className="font-medium text-foreground">{info.label}:</span>{" "}
+            {info.description}
+          </p>
+        ) : (
+          <p className="text-xs text-muted-foreground">
+            Yalnız harf, rakam, nokta, alt çizgi ve tire. Sitenin okuduğu
+            anahtarlar seo_, menu_ ve contact. ile başlar; örnek: contact.phone,
+            contact.email, seo_home_title
+          </p>
+        )}
         {fieldErrors.key && (
           <p className="text-xs text-destructive">{fieldErrors.key}</p>
         )}
       </div>
       <div className="flex flex-col gap-1.5">
-        <Label htmlFor="setting_value">Value</Label>
+        <Label htmlFor="setting_value">Değer</Label>
         <Textarea
           aria-invalid={Boolean(fieldErrors.value)}
           id="setting_value"
@@ -186,6 +195,10 @@ function SettingForm({ isEdit = false, setting = null }) {
           rows={3}
           value={value}
         />
+        <p className="text-xs text-muted-foreground">
+          Ayarlar sitenin herkese açık ayar listesinden okunur; şifre, API
+          anahtarı gibi gizli bilgi girmeyin.
+        </p>
         {fieldErrors.value && (
           <p className="text-xs text-destructive">{fieldErrors.value}</p>
         )}

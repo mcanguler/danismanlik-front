@@ -270,8 +270,18 @@ export function NotificationTemplateEditPage({ type }) {
 
   const handlePreview = () => {
     if (!template) return;
+    const draft = drafts?.[activeChannel];
     previewMutation.mutate(
-      { type: template.type, variables: {}, channel: activeChannel },
+      {
+        type: template.type,
+        variables: {},
+        channel: activeChannel,
+        body: draft?.body ?? undefined,
+        subject:
+          activeChannel === NOTIFICATION_CHANNELS.MAIL
+            ? (draft?.subject ?? undefined)
+            : undefined,
+      },
       {
         onSuccess: (data) => {
           setPreviewData(data);
@@ -598,8 +608,9 @@ export function NotificationTemplateEditPage({ type }) {
               <span className="font-mono">
                 {(pendingSave ?? []).map((key) => `{{ ${key} }}`).join(", ")}
               </span>
-              . Bu değişkenler gönderimde boş kalabilir. Yine de kaydetmek
-              istiyor musunuz?
+              . Gönderimde bu yer tutucular silinir (alıcı boşluk görür);
+              önizlemede ise olduğu gibi gösterilir. Yine de kaydetmek istiyor
+              musunuz?
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
@@ -688,8 +699,10 @@ export function NotificationTemplateEditPage({ type }) {
               Önizleme · {NOTIFICATION_CHANNEL_LABELS[activeChannel]}
             </DialogTitle>
             <DialogDescription>
-              {template.label} · değişkenler {`{{ degisken }}`} biçiminde
-              örnek değerlerle dolduruldu.
+              {template.label} · formdaki güncel metin gösteriliyor
+              {dirtyChannels.includes(activeChannel) ? " (henüz kaydedilmedi)" : ""}.
+              Değişkenler köşeli parantezli etiketle, örn. [Müşteri adı],
+              gösterilir; gönderimde gerçek değerle dolar.
             </DialogDescription>
           </DialogHeader>
 
@@ -713,9 +726,19 @@ export function NotificationTemplateEditPage({ type }) {
                 <span className="text-xs font-medium text-muted-foreground">
                   İçerik
                 </span>
-                <pre className="max-h-[50vh] overflow-auto rounded-lg border bg-muted/40 px-3 py-2 text-sm whitespace-pre-wrap">
-                  {preview.body || "—"}
-                </pre>
+                {preview.html ? (
+                  // P13-B06: markalı e-posta, alıcının göreceği biçimde.
+                  <iframe
+                    className="h-[55vh] w-full rounded-lg border bg-white"
+                    sandbox=""
+                    srcDoc={preview.html}
+                    title="E-posta önizlemesi"
+                  />
+                ) : (
+                  <pre className="max-h-[50vh] overflow-auto rounded-lg border bg-muted/40 px-3 py-2 text-sm whitespace-pre-wrap">
+                    {preview.body || "—"}
+                  </pre>
+                )}
               </div>
               {!preview.isEnabled && (
                 <p className="text-xs text-amber-600 dark:text-amber-400">

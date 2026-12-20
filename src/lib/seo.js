@@ -65,7 +65,9 @@ export async function getSeoSettings() {
 // "A | B | A" gibi tekrarlı başlıkları tekilleştirir ve site adını sona ekler.
 function resolveTitle(rawTitle, siteName) {
   if (!rawTitle) return siteName;
-  const parts = [...rawTitle.split("|"), siteName]
+  // P13-B08: site adı da "|" içerebilir ("Danışmanlık | Profesyonel ..."),
+  // parçalarına ayrılmazsa tekrar eden ifade tekilleşmez.
+  const parts = [...rawTitle.split("|"), ...String(siteName ?? "").split("|")]
     .map((part) => part.trim())
     .filter(Boolean);
   const unique = parts.filter(

@@ -118,6 +118,7 @@ export function normalizeNotificationPreview(payload) {
     preview[channel] = {
       subject: value?.subject ?? null,
       body: value?.body ?? "",
+      html: typeof value?.html === "string" ? value.html : null,
       isEnabled: value?.is_enabled !== false,
     };
   }
@@ -196,14 +197,15 @@ export function usePreviewNotificationTemplate() {
   const token = useToken();
 
   return useMutation({
-    mutationFn: async ({ type, variables, channel }) =>
-      normalizeNotificationPreview(
-        await api.previewNotificationTemplate(
-          token,
-          type,
-          { variables },
-          channel
-        )
-      ),
+    // P13-B02: kaydedilmemiş form metni (subject/body) verilirse önizleme
+    // onu gösterir; verilmezse kayıtlı şablon kullanılır.
+    mutationFn: async ({ type, variables, channel, subject, body }) => {
+      const payload = { variables: variables ?? {} };
+      if (subject !== undefined) payload.subject = subject;
+      if (body !== undefined) payload.body = body;
+      return normalizeNotificationPreview(
+        await api.previewNotificationTemplate(token, type, payload, channel)
+      );
+    },
   });
 }

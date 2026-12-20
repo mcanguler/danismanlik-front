@@ -7,10 +7,12 @@ import {
   LoaderCircle,
   Pencil,
   Plus,
+  Search,
   Settings,
   Trash2,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -24,6 +26,12 @@ import {
 import { ApiError } from "@/lib/api";
 import { toast } from "@/components/ui/toast";
 import { useAdminSettingsQuery, useDeleteSetting } from "@/lib/settings";
+import {
+  SETTING_GROUP_ORDER,
+  SUGGESTED_SETTING_KEYS,
+  settingGroupOf,
+  settingInfo,
+} from "@/lib/setting-catalog";
 
 const LIST_PATH = "/dashboard/admin/ayarlar";
 
@@ -32,10 +40,12 @@ function getErrorMessage(error) {
   return "Beklenmeyen bir hata oluştu";
 }
 
-function settingGroup(key) {
-  const index = String(key).indexOf(".");
-  if (index <= 0) return "Genel";
-  return String(key).slice(0, index);
+function matchesSearch(item, term) {
+  if (!term) return true;
+  const info = settingInfo(item.key);
+  return [item.key, item.value, info?.label, info?.description]
+    .filter(Boolean)
+    .some((text) => String(text).toLocaleLowerCase("tr").includes(term));
 }
 
 function SettingsGroup({ group, items, onEdit, onDelete }) {
@@ -55,9 +65,23 @@ function SettingsGroup({ group, items, onEdit, onDelete }) {
             key={item.id}
           >
             <div className="min-w-0 flex-1">
-              <p className="truncate font-mono text-xs font-medium">
-                {item.key}
-              </p>
+              {item.info ? (
+                <p className="truncate text-sm font-medium">
+                  {item.info.label}{" "}
+                  <span className="font-mono text-xs font-normal text-muted-foreground">
+                    {item.key}
+                  </span>
+                </p>
+              ) : (
+                <p className="truncate font-mono text-xs font-medium">
+                  {item.key}
+                </p>
+              )}
+              {item.info?.description && (
+                <p className="mt-0.5 text-xs text-muted-foreground">
+                  {item.info.description}
+                </p>
+              )}
               <p className="mt-0.5 truncate text-sm text-muted-foreground">
                 {item.value || "—"}
               </p>
@@ -93,19 +117,29 @@ function SettingsGroup({ group, items, onEdit, onDelete }) {
 export function SettingsManager() {
   const router = useRouter();
   const [deleting, setDeleting] = useState(null);
+  const [search, setSearch] = useState("");
   const query = useAdminSettingsQuery();
   const deleteMutation = useDeleteSetting();
 
   const settings = useMemo(() => query.data?.items ?? [], [query.data]);
   const groups = useMemo(() => {
+    const term = search.trim().toLocaleLowerCase("tr");
     const map = new Map();
     for (const item of settings) {
-      const group = settingGroup(item.key);
+      if (!matchesSearch(item, term)) continue;
+      const group = settingGroupOf(item.key);
       if (!map.has(group)) map.set(group, []);
-      map.get(group).push(item);
+      map.get(group).push({ ...item, info: settingInfo(item.key) });
     }
-    return [...map.entries()];
+    return [...map.entries()].sort(
+      ([a], [b]) => SETTING_GROUP_ORDER.indexOf(a) - SETTING_GROUP_ORDER.indexOf(b)
+    );
+  }, [settings, search]);
+  const missingKeys = useMemo(() => {
+    const existing = new Set(settings.map((item) => item.key));
+    return SUGGESTED_SETTING_KEYS.filter((key) => !existing.has(key));
   }, [settings]);
+  const deletingInfo = deleting ? settingInfo(deleting.key) : null;
 
   const handleDelete = () => {
     if (!deleting) return;
@@ -139,6 +173,46 @@ export function SettingsManager() {
           Yeni Ayar
         </Button>
       </div>
+
+      {query.isSuccess && settings.length > 0 && (
+        <div className="relative mt-5 max-w-sm">
+          <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+          <Input
+            aria-label="Ayarlarda ara"
+            className="pl-9"
+            onChange={(event) => setSearch(event.target.value)}
+            placeholder="Ayar adı, anahtar veya değer ara"
+            type="search"
+            value={search}
+          />
+        </div>
+      )}
+
+      {query.isSuccess && missingKeys.length > 0 && (
+        <div className="mt-5 rounded-xl border border-dashed px-4 py-3">
+          <p className="text-sm font-medium">Eklenmemiş iletişim ayarları</p>
+          <p className="mt-0.5 text-xs text-muted-foreground">
+            Site bu bilgileri ayarlardan okur. Eklenmezse yerleşik varsayılan
+            değerler gösterilir.
+          </p>
+          <div className="mt-2 flex flex-wrap gap-2">
+            {missingKeys.map((key) => (
+              <Button
+                key={key}
+                onClick={() =>
+                  router.push(`${LIST_PATH}/yeni?key=${encodeURIComponent(key)}`)
+                }
+                size="sm"
+                type="button"
+                variant="outline"
+              >
+                <Plus className="size-4" />
+                {settingInfo(key)?.label ?? key}
+              </Button>
+            ))}
+          </div>
+        </div>
+      )}
 
       <div className="mt-6 flex flex-col gap-5">
         {query.isPending && (
@@ -177,8 +251,15 @@ export function SettingsManager() {
           </div>
         )}
 
+        {query.isSuccess && settings.length > 0 && groups.length === 0 && (
+          <p className="py-10 text-center text-sm text-muted-foreground">
+            Aramanızla eşleşen ayar bulunamadı.
+          </p>
+        )}
+
         {groups.map(([group, items]) => (
           <SettingsGroup
+            group={group}
             items={items}
             key={group}
             onDelete={setDeleting}
@@ -202,6 +283,13 @@ export function SettingsManager() {
               &quot;{deleting?.key ?? ""}&quot; ayarı kalıcı olarak silinecek.
               Bu işlem geri alınamaz.
             </AlertDialogDescription>
+            {deletingInfo?.used && (
+              <p className="rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-900">
+                Bu ayar sitede kullanılıyor ({deletingInfo.label}).{" "}
+                {deletingInfo.description} Değeri değiştirmek için silmek yerine
+                düzenlemeyi kullanın.
+              </p>
+            )}
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel className="h-10">Vazgeç</AlertDialogCancel>
