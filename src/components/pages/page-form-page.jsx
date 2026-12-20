@@ -209,7 +209,7 @@ function PageForm({ isEdit, page }) {
         />
       </div>
       <div className="flex flex-col gap-1.5">
-        <Label htmlFor="page_seo_title">SEO Title</Label>
+        <Label htmlFor="page_seo_title">SEO Başlığı</Label>
         <Input
           id="page_seo_title"
           placeholder="Boş bırakılırsa başlık kullanılır"
@@ -223,7 +223,7 @@ function PageForm({ isEdit, page }) {
         )}
       </div>
       <div className="flex flex-col gap-1.5">
-        <Label htmlFor="page_seo_description">SEO Description</Label>
+        <Label htmlFor="page_seo_description">SEO Açıklaması</Label>
         <Textarea
           id="page_seo_description"
           placeholder="Boş bırakılırsa content özeti kullanılır"

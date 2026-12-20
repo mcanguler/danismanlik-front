@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ImagePlus, Trash2, Undo2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { IMAGE_UPLOAD_ACCEPT, imageFileError } from "@/lib/image-upload";
@@ -35,6 +35,25 @@ export function ImageUploadField({
   const [dismissedError, setDismissedError] = useState(null);
   const shownError =
     selectError || (error && error !== dismissedError ? error : null);
+
+  // P16-B01: geçersiz dosya seçildiğinde seçim temizleniyor ve form görselsiz
+  // kaydediliyordu. Hata dururken bağlı formun gönderimi burada durdurulur:
+  // tüm görsel alanlı formlar için tek yerden. Kullanıcı "Seçimi temizle" ile
+  // hatayı kaldırınca form görselsiz (ya da mevcut görselle) gönderilebilir.
+  useEffect(() => {
+    if (!selectError) return undefined;
+    const form = inputRef.current?.closest("form");
+    if (!form) return undefined;
+    const blockSubmit = (event) => {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      const picker = inputRef.current?.parentElement;
+      picker?.scrollIntoView({ behavior: "smooth", block: "center" });
+      picker?.querySelector("button")?.focus({ preventScroll: true });
+    };
+    form.addEventListener("submit", blockSubmit, true);
+    return () => form.removeEventListener("submit", blockSubmit, true);
+  }, [selectError]);
 
   const previewSrc = selected?.url || (removed ? "" : existingUrl);
   const hasNewFile = Boolean(selected);
@@ -236,6 +255,7 @@ export function ImageUploadField({
         {shownError && (
           <p className="text-xs text-destructive" role="alert">
             {shownError}
+            {selectError && " Geçerli bir dosya seçin ya da seçimi temizleyin; bu hata dururken kaydedilmez."}
             {selectError && (
               <button
                 className="ml-2 font-medium underline underline-offset-2"
@@ -358,6 +378,7 @@ export function ImageUploadField({
       {shownError && (
         <p className="text-xs text-destructive" role="alert">
           {shownError}
+          {selectError && " Geçerli bir dosya seçin ya da seçimi temizleyin; bu hata dururken kaydedilmez."}
           {selectError && (
             <button
               className="ml-2 font-medium underline underline-offset-2"

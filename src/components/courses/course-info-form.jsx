@@ -319,7 +319,7 @@ export function CourseInfoForm({ course, onCreated, compact = false }) {
           )}
         </div>
         <div className="flex flex-col gap-1.5">
-          <Label htmlFor="seo_title">SEO Title</Label>
+          <Label htmlFor="seo_title">SEO Başlığı</Label>
           <Input
             id="seo_title"
             type="text"
@@ -351,7 +351,7 @@ export function CourseInfoForm({ course, onCreated, compact = false }) {
         </div>
       </div>
       <div className="flex flex-col gap-1.5">
-        <Label htmlFor="seo_description">SEO Description</Label>
+        <Label htmlFor="seo_description">SEO Açıklaması</Label>
         <Textarea
           id="seo_description"
           rows={3}

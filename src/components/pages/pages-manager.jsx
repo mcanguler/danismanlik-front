@@ -216,7 +216,7 @@ export function PagesManager() {
                     <TableHead className="pl-4">Başlık</TableHead>
                     <TableHead>Slug</TableHead>
                     <TableHead>Durum</TableHead>
-                    <TableHead>SEO Title</TableHead>
+                    <TableHead>SEO Başlığı</TableHead>
                     <TableHead>Güncelleme</TableHead>
                     <TableHead className="pr-4 text-right">İşlemler</TableHead>
                   </TableRow>

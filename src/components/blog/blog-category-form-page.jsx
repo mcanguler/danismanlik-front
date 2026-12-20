@@ -297,7 +297,7 @@ function BlogCategoryForm({ isEdit, category }) {
         />
       </div>
       <div className="flex flex-col gap-1.5">
-        <Label htmlFor="seo_title">SEO Title</Label>
+        <Label htmlFor="seo_title">SEO Başlığı</Label>
         <Input
           id="seo_title"
           type="text"
@@ -311,7 +311,7 @@ function BlogCategoryForm({ isEdit, category }) {
         )}
       </div>
       <div className="flex flex-col gap-1.5">
-        <Label htmlFor="seo_description">SEO Description</Label>
+        <Label htmlFor="seo_description">SEO Açıklaması</Label>
         <Textarea
           id="seo_description"
           rows={2}
