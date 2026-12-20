@@ -1,5 +1,5 @@
 import { notFound } from "next/navigation";
-import { getSeoSettings } from "@/lib/seo";
+import { buildMetadata } from "@/lib/seo";
 // P12-B02: bileşen varsayılan dışa aktarım; adlandırılmış içe aktarım undefined veriyordu (React #130).
 import BlogDetailContent from "@/components/marketing/blog-detail-page";
 import { api } from "@/lib/api";
@@ -36,29 +36,23 @@ function stripHtml(html) {
     .trim();
 }
 
+// P14-B01/B02: site adı soneki, canonical ve paylaşım görseli buildMetadata'dan.
 export async function generateMetadata({ params }) {
-  const SITE_TITLE = (await getSeoSettings()).siteTitle;
   const { slug } = await params;
   const post = await getPost(slug);
 
   if (!post) {
-    return {
-      title: `Yazı Bulunamadı | ${SITE_TITLE}`,
-    };
+    return buildMetadata({ title: "Yazı Bulunamadı", path: `/blog/${slug}` });
   }
 
-  return {
-    title: post.seo_title || `${post.title} | ${SITE_TITLE}`,
+  return buildMetadata({
+    title: post.seo_title || post.title,
     description:
       post.seo_description || post.short_description || stripHtml(post.content).slice(0, 160),
-    openGraph: {
-      title: post.seo_title || post.title,
-      description:
-        post.seo_description || post.short_description || stripHtml(post.content).slice(0, 160),
-      images: post.thumbnail ? [post.thumbnail] : undefined,
-      type: "article",
-    },
-  };
+    image: post.thumbnail || undefined,
+    path: `/blog/${post.slug}`,
+    type: "article",
+  });
 }
 
 export default async function BlogDetailRoute({ params }) {

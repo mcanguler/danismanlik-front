@@ -1,5 +1,5 @@
 import { notFound } from "next/navigation";
-import { getSeoSettings } from "@/lib/seo";
+import { buildMetadata } from "@/lib/seo";
 import { PublicPageView } from "@/components/marketing/public-page-view";
 import { api } from "@/lib/api";
 import { markdownToHtml } from "@/lib/markdown";
@@ -43,13 +43,13 @@ async function loadContractPage() {
 }
 
 export async function generateMetadata() {
-  const SITE_TITLE = (await getSeoSettings()).siteTitle;
   const page = await loadContractPage();
-  if (!page) return { title: `Sayfa Bulunamadı | ${SITE_TITLE}` };
-  return {
-    title: `${page.title} | ${SITE_TITLE}`,
+  if (!page) return buildMetadata({ title: "Sayfa Bulunamadı" });
+  return buildMetadata({
+    title: page.title,
     description: page.description.slice(0, 160) || `${page.title} sayfası.`,
-  };
+    path: `/${CMS_SLUG}`,
+  });
 }
 
 export default async function DistanceSalesContractPage() {

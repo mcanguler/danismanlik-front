@@ -12,7 +12,7 @@ import {marketingNavLinks, portalNavLinks} from "@/lib/marketing-nav";
 import { useAuth, useLogout } from "@/lib/auth-hooks";
 import { needsApproval, useAppointmentsQuery } from "@/lib/appointments";
 import { useSettingsQuery } from "@/lib/settings";
-import { FALLBACK_SITE_NAME, SEO_SETTING_KEYS } from "@/lib/seo";
+import { FALLBACK_SITE_NAME, SEO_SETTING_KEYS } from "@/lib/seo-keys";
 import { SiteFooter } from "@/components/marketing/site-footer";
 import { SiteHeader } from "@/components/marketing/site-header";
 import { BottomNav, NavList } from "@/components/layout/nav-list";

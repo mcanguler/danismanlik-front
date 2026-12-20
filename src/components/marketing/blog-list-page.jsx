@@ -425,7 +425,7 @@ export function BlogListPage() {
   const hasFilters = Boolean(search || category || categoryId);
 
   return (
-    <BlogPageShell>
+    <>
       <BlogListHero />
       <section className="w-full pb-16">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 py-6 space-y-12">
@@ -522,6 +522,6 @@ export function BlogListPage() {
         </div>
       </section>
       <BlogNewsletterCta />
-    </BlogPageShell>
+    </>
   );
 }

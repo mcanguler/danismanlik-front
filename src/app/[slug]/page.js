@@ -1,5 +1,5 @@
 import { notFound } from "next/navigation";
-import { getSeoSettings } from "@/lib/seo";
+import { buildMetadata } from "@/lib/seo";
 import { PublicPageView } from "@/components/marketing/public-page-view";
 import { fetchPublicPage } from "@/lib/pages";
 
@@ -20,25 +20,23 @@ async function loadPage(slug) {
 }
 
 export async function generateMetadata({ params }) {
-  const SITE_TITLE = (await getSeoSettings()).siteTitle;
   const { slug } = await params;
   const page = await loadPage(slug);
 
   if (!page) {
-    return {
-      title: `Sayfa Bulunamadı | ${SITE_TITLE}`,
-    };
+    return buildMetadata({ title: "Sayfa Bulunamadı" });
   }
 
   const fallbackDescription = stripHtml(page.content).slice(0, 160);
 
-  return {
-    title: `${page.seo_title || page.title} | ${SITE_TITLE}`,
+  return buildMetadata({
+    title: page.seo_title || page.title,
     description:
       page.seo_description ||
       fallbackDescription ||
       `${page.title} sayfası.`,
-  };
+    path: `/${page.slug || slug}`,
+  });
 }
 
 export default async function CmsPageRoute({ params }) {

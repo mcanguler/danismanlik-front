@@ -1,36 +1,10 @@
+import { headers } from "next/headers";
 import { fetchSettingsMap } from "./settings";
 
-/**
- * Yönetim panelinde oluşturulacak SEO ayar anahtarları.
- * Değerler boş bırakılırsa sayfa bazlı statik varsayılanlar kullanılır.
- */
-export const SEO_SETTING_KEYS = {
-  siteTitle: "seo_site_title",
-  siteDescription: "seo_site_description",
-  defaultKeywords: "seo_default_keywords",
-  ogImage: "seo_og_image",
-  homeTitle: "seo_home_title",
-  homeDescription: "seo_home_description",
-  productsTitle: "seo_products_title",
-  productsDescription: "seo_products_description",
-  productsKeywords: "seo_products_keywords",
-  coursesTitle: "seo_courses_title",
-  coursesDescription: "seo_courses_description",
-  servicesTitle: "seo_services_title",
-  servicesDescription: "seo_services_description",
-  packagesTitle: "seo_packages_title",
-  packagesDescription: "seo_packages_description",
-  blogTitle: "seo_blog_title",
-  blogDescription: "seo_blog_description",
-  contactTitle: "seo_contact_title",
-  contactDescription: "seo_contact_description",
-  consultantsTitle: "seo_consultants_title",
-  consultantsDescription: "seo_consultants_description",
-  testimonialsTitle: "seo_testimonials_title",
-  testimonialsDescription: "seo_testimonials_description",
-};
+import { FALLBACK_SITE_NAME, SEO_SETTING_KEYS } from "./seo-keys";
 
-export const FALLBACK_SITE_NAME = "Sümeyra Aydın Akademi & Danışmanlık";
+export { FALLBACK_SITE_NAME, SEO_SETTING_KEYS };
+
 const SEO_CACHE_TTL = 60 * 1000;
 
 let seoCache = null;
@@ -38,6 +12,30 @@ let seoCacheAt = 0;
 
 export function siteUrl() {
   return (process.env.NEXT_PUBLIC_SITE_URL ?? "").replace(/\/+$/, "");
+}
+
+/** Varsayılan paylaşım görseli (src/app/og/route.js). */
+export const DEFAULT_OG_IMAGE_PATH = "/og";
+
+/**
+ * P14-B02: NEXT_PUBLIC_SITE_URL yoksa adres isteğin host bilgisinden
+ * kurulur; canonical ve og:url her ortamda üretilir.
+ */
+export async function resolveSiteUrl() {
+  const configured = siteUrl();
+  if (configured) return configured;
+  try {
+    const requestHeaders = await headers();
+    const host =
+      requestHeaders.get("x-forwarded-host") ?? requestHeaders.get("host");
+    if (!host) return "";
+    const proto =
+      requestHeaders.get("x-forwarded-proto")?.split(",")[0]?.trim() ||
+      (/^(localhost|127\.0\.0\.1)(:|$)/.test(host) ? "http" : "https");
+    return `${proto}://${host.split(",")[0].trim()}`;
+  } catch {
+    return "";
+  }
 }
 
 /** SEO ayarlarını okur (istek başına bir kez, kısa süreli önbellekle). */
@@ -94,8 +92,11 @@ export async function buildMetadata({
   const resolvedDescription = description || seo.siteDescription || undefined;
   const resolvedKeywords =
     [keywords, seo.defaultKeywords].filter(Boolean).join(", ") || undefined;
-  const resolvedImage = image || seo.ogImage || undefined;
-  const base = siteUrl();
+  const base = await resolveSiteUrl();
+  const resolvedImage =
+    image ||
+    seo.ogImage ||
+    (base ? `${base}${DEFAULT_OG_IMAGE_PATH}` : DEFAULT_OG_IMAGE_PATH);
   const url = path && base ? `${base}${path}` : undefined;
 
   return {
@@ -110,13 +111,13 @@ export async function buildMetadata({
       siteName: seo.siteTitle,
       type,
       locale: "tr_TR",
-      images: resolvedImage ? [resolvedImage] : undefined,
+      images: [resolvedImage],
     },
     twitter: {
-      card: resolvedImage ? "summary_large_image" : "summary",
+      card: "summary_large_image",
       title: resolvedTitle,
       description: resolvedDescription,
-      images: resolvedImage ? [resolvedImage] : undefined,
+      images: [resolvedImage],
     },
   };
 }

@@ -17,18 +17,20 @@ export async function generateMetadata() {
   });
 }
 
+// P14-B09: kabuk (header/main/footer) Suspense dışında; yükleme sırasında
+// yedek içerik ile asıl içerik ikinci bir kabuk üretmez.
 export default function BlogPageRoute() {
   return (
-    <Suspense
-      fallback={
-        <BlogPageShell>
+    <BlogPageShell>
+      <Suspense
+        fallback={
           <div className="flex justify-center py-24">
             <LoaderCircle className="size-6 animate-spin text-muted-foreground" />
           </div>
-        </BlogPageShell>
-      }
-    >
-      <BlogListPage />
-    </Suspense>
+        }
+      >
+        <BlogListPage />
+      </Suspense>
+    </BlogPageShell>
   );
 }

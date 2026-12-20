@@ -234,7 +234,7 @@ const { status, user } = useAuth();
                       {link.label}
                       <ChevronDown className="size-4 transition-transform duration-200 group-hover:rotate-180" />
                     </MenuLink>
-                    <div className="invisible absolute left-0 top-full z-50 translate-y-1 pt-2 opacity-0 transition-all duration-200 group-focus-within:translate-y-0 group-focus-within:opacity-100 group-hover:visible group-hover:translate-y-0 group-hover:opacity-100">
+                    <div className="invisible absolute left-0 top-full z-50 translate-y-1 pt-2 opacity-0 transition-all duration-200 group-focus-within:visible group-focus-within:translate-y-0 group-focus-within:opacity-100 group-hover:visible group-hover:translate-y-0 group-hover:opacity-100">
                       <div className="min-w-65 rounded-2xl bg-canvas-pure py-2 shadow-[0_24px_48px_rgba(92,29,36,0.14)] ring-1 ring-border-delicate">
                         {link.children.map((child) => (
                           <div key={`${child.href}-${child.label}`}>
