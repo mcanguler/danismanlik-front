@@ -66,13 +66,6 @@ export function CookieConsent() {
             çerezler kullanıyoruz. Ayrıntılar için{" "}
             <Link
               className="font-semibold text-primary-container underline underline-offset-2"
-              href="/gizlilik-cerez-politikasi"
-            >
-              Gizlilik &amp; Çerez Politikası
-            </Link>{" "}
-            ve{" "}
-            <Link
-              className="font-semibold text-primary-container underline underline-offset-2"
               href="/kvkk-aydinlatma-metni"
             >
               KVKK Aydınlatma Metni

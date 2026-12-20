@@ -123,6 +123,7 @@ export function SiteFooter() {
   const copyright = settings["footer.copyright"] || DEFAULT_COPYRIGHT;
 
   return (
+    <>
     <footer className="w-full bg-canvas-pure text-on-surface shadow-[0_-4px_24px_rgba(92,29,36,0.03)]">
       <div className="max-w-[1320px] mx-auto px-4 sm:px-6 pt-16 pb-12">
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-10 lg:gap-12">
@@ -201,8 +202,10 @@ export function SiteFooter() {
           </div>
         </div>
       </div>
-      <WhatsAppButton />
-      <CookieConsent />
     </footer>
+    {/* Sabit öğeler footer dışında: footer bağlantı listesine karışmasınlar. */}
+    <WhatsAppButton />
+    <CookieConsent />
+    </>
   );
 }
