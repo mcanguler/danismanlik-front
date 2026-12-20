@@ -8,6 +8,16 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { LoaderCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -221,6 +231,9 @@ function ConsultantForm({ isEdit, consultant }) {
     defaultValues: toFormValues(consultant),
   });
   const [profileImageRemoved, setProfileImageRemoved] = useState(false);
+  // P15-B03: gelecekte randevusu olan danışman pasifleştirilirken backend
+  // onay ister; uyarı gösterilir, onaylanırsa istek onay bayrağıyla tekrarlanır.
+  const [deactivationWarning, setDeactivationWarning] = useState(null);
   // Oluşturmada slug ad-soyaddan önerilir (yer tutucu olarak). Alan boş
   // bırakılırsa backend aynı öneriyi çakışmasız biçimde üretir.
   const firstName = useWatch({ control: form.control, name: "first_name" }) ?? "";
@@ -267,29 +280,50 @@ function ConsultantForm({ isEdit, consultant }) {
       typeof File !== "undefined" && profile_image instanceof File;
 
     if (isEdit) {
-      let payload;
-      if (hasNewImage) {
-        payload = buildFormData({ _method: "PUT", ...fields });
-        payload.append("profile_image", profile_image);
-      } else if (profileImageRemoved) {
-        payload = buildFormData({
-          _method: "PUT",
-          ...fields,
-          profile_image_remove: 1,
-        });
-      } else {
-        payload = fields;
-      }
-      update.mutate(
-        { id: consultant.id, payload },
-        {
-          onSuccess: () => {
-            toast.add({ title: "Danışman güncellendi", type: "success" });
-            router.push("/dashboard/admin/danismanlar");
-          },
-          onError: handleError,
+      const sendUpdate = (confirmDeactivation) => {
+        const updateFields = confirmDeactivation
+          ? { ...fields, confirm_deactivation: true }
+          : fields;
+        let payload;
+        if (hasNewImage) {
+          payload = buildFormData({ _method: "PUT", ...updateFields });
+          payload.append("profile_image", profile_image);
+        } else if (profileImageRemoved) {
+          payload = buildFormData({
+            _method: "PUT",
+            ...updateFields,
+            profile_image_remove: 1,
+          });
+        } else {
+          payload = updateFields;
         }
-      );
+        update.mutate(
+          { id: consultant.id, payload },
+          {
+            onSuccess: () => {
+              setDeactivationWarning(null);
+              toast.add({ title: "Danışman güncellendi", type: "success" });
+              router.push("/dashboard/admin/danismanlar");
+            },
+            onError: (error) => {
+              const warning =
+                error instanceof ApiError
+                  ? error.errors?.confirm_deactivation
+                  : null;
+              if (warning && !confirmDeactivation) {
+                setDeactivationWarning({
+                  message: Array.isArray(warning) ? warning[0] : warning,
+                  confirm: () => sendUpdate(true),
+                });
+                return;
+              }
+              setDeactivationWarning(null);
+              handleError(error);
+            },
+          }
+        );
+      };
+      sendUpdate(false);
       return;
     }
 
@@ -590,6 +624,36 @@ function ConsultantForm({ isEdit, consultant }) {
               : "Oluştur"}
         </Button>
       </div>
+
+      <AlertDialog
+        onOpenChange={(open) => {
+          if (!open) setDeactivationWarning(null);
+        }}
+        open={Boolean(deactivationWarning)}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Danışmanın gelecek randevuları var</AlertDialogTitle>
+            <AlertDialogDescription>
+              {deactivationWarning?.message}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel className="h-10">Vazgeç</AlertDialogCancel>
+            <AlertDialogAction
+              className="h-10"
+              disabled={update.isPending}
+              onClick={() => deactivationWarning?.confirm()}
+              variant="destructive"
+            >
+              {update.isPending && (
+                <LoaderCircle className="size-4 animate-spin" />
+              )}
+              Yine de Pasifleştir
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </form>
   );
 }

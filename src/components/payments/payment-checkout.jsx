@@ -258,7 +258,7 @@ function ResultShell({ children }) {
 
 export function PaymentCheckout({ orderId }) {
   const queryClient = useQueryClient();
-  const { token } = useAuth();
+  const { token, user } = useAuth();
   const invalidatedRef = useRef(false);
   const initiatedRef = useRef(false);
   const [iframeUrl, setIframeUrl] = useState(null);
@@ -280,6 +280,12 @@ export function PaymentCheckout({ orderId }) {
   const order = orderQuery.data;
   const orderStatus = order?.status ?? null;
   const isPendingOrder = orderStatus === ORDER_STATUSES.PENDING;
+  // P15-B02: yönetici başka bir müşterinin siparişini açınca ödeme
+  // başlatılmaz (PayTR denemesi, kupon rezervasyonu ve iptal süresi uzamasın).
+  const isOwnOrder =
+    !order?.user_id ||
+    !user?.id ||
+    String(order.user_id) === String(user.id);
   const hasAppointmentItem = (order?.items ?? []).some(
     (item) => item.itemType === "APPOINTMENT"
   );
@@ -370,11 +376,13 @@ export function PaymentCheckout({ orderId }) {
   const contractsRequired = Boolean(order?.contractsRequired);
 
   useEffect(() => {
-    if (!isPendingOrder || contractsRequired || initiatedRef.current) return;
+    if (!isPendingOrder || contractsRequired || !isOwnOrder || initiatedRef.current) {
+      return;
+    }
     initiatedRef.current = true;
     initiate();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isPendingOrder, contractsRequired, orderId]);
+  }, [isPendingOrder, contractsRequired, isOwnOrder, orderId]);
 
   // B10: FAILED sipariş aynı siparişten yeniden ödenir; sipariş PENDING
   // olunca ödeme ekranı mevcut akışla (token yeniden kullanılır) açılır.
@@ -606,6 +614,20 @@ export function PaymentCheckout({ orderId }) {
       <div className="mt-4">
         {paymentExpired ? (
           <PaymentExpired />
+        ) : isPendingOrder && !isOwnOrder ? (
+          <div
+            className="flex flex-col items-center gap-3 rounded-[2rem] border border-border-delicate bg-canvas-pure px-6 py-10 text-center shadow-[0_2px_12px_rgba(92,29,36,0.03)]"
+            data-testid="odeme-baska-musteri"
+          >
+            <CircleAlert className="size-7 text-amber-600" />
+            <p className="text-sm font-medium">
+              Bu sipariş başka bir müşteriye ait.
+            </p>
+            <p className="max-w-md text-sm text-muted-foreground">
+              Ödeme yalnız sipariş sahibi tarafından başlatılabilir. Bu sayfa
+              salt okunur gösteriliyor; ödeme başlatılmadı.
+            </p>
+          </div>
         ) : contractsRequired ? (
           <div
             className="flex flex-col gap-4 rounded-[2rem] border border-border-delicate bg-canvas-pure px-6 py-8 shadow-[0_2px_12px_rgba(92,29,36,0.03)]"
