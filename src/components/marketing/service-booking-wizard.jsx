@@ -891,7 +891,7 @@ export function ServiceBookingWizard({
               </div>
               <div className="px-6 lg:px-8 py-5 bg-surface-container-low/50 flex items-center justify-end gap-4">
                 <button
-                  className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-8 py-3.5 rounded-xl bg-primary-container text-on-primary font-label-lg text-label-lg shadow-md hover:bg-burgundy-light transition-all disabled:opacity-50 disabled:pointer-events-none"
+                  className="w-full sm:w-auto sm:shrink-0 whitespace-nowrap inline-flex items-center justify-center gap-2 px-8 py-3.5 rounded-xl bg-primary-container text-on-primary font-label-lg text-label-lg shadow-md hover:bg-burgundy-light transition-all disabled:opacity-50 disabled:pointer-events-none"
                   disabled={!selectedOffering}
                   onClick={() => setStep(step + 1)}
                   type="button"
@@ -1039,8 +1039,8 @@ export function ServiceBookingWizard({
                     )}
                   </div>
                 </div>
-                <div className="px-6 lg:px-8 py-5 bg-surface-container-low/50 flex flex-col sm:flex-row items-center justify-between gap-4">
-                  <div className="flex items-center gap-2 font-body-sm text-body-sm text-secondary">
+                <div className="px-6 lg:px-8 py-5 bg-surface-container-low/50 flex flex-col md:flex-row items-center justify-between gap-4">
+                  <div className="flex min-w-0 items-center gap-2 font-body-sm text-body-sm text-secondary md:flex-1">
                     <ShieldCheck className="size-4 text-accent-gold shrink-0" />
                     <span>
                       Ödeme adımına geçtiğinizde seçtiğiniz saat 15 dakika
@@ -1049,7 +1049,7 @@ export function ServiceBookingWizard({
                     </span>
                   </div>
                   <button
-                    className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-8 py-3.5 rounded-xl bg-primary-container text-on-primary font-label-lg text-label-lg shadow-md hover:bg-burgundy-light transition-all"
+                    className="w-full md:w-auto md:shrink-0 whitespace-nowrap inline-flex items-center justify-center gap-2 px-8 py-3.5 rounded-xl bg-primary-container text-on-primary font-label-lg text-label-lg shadow-md hover:bg-burgundy-light transition-all"
                     onClick={handleDatetimeContinue}
                     type="button"
                   >
@@ -1308,7 +1308,7 @@ export function ServiceBookingWizard({
                 </div>
                 <div className="pt-6 flex flex-col sm:flex-row items-center justify-between gap-4">
                   <button
-                    className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-3 rounded-xl bg-surface-container text-on-surface font-label-lg text-label-lg hover:bg-surface-container-high transition-colors"
+                    className="w-full sm:w-auto sm:shrink-0 whitespace-nowrap inline-flex items-center justify-center gap-2 px-6 py-3 rounded-xl bg-surface-container text-on-surface font-label-lg text-label-lg hover:bg-surface-container-high transition-colors"
                     onClick={() => setStep(datetimeStep)}
                     type="button"
                   >
@@ -1316,7 +1316,7 @@ export function ServiceBookingWizard({
                     <span>Tarih Değiştir</span>
                   </button>
                   <button
-                    className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-8 py-3.5 rounded-xl bg-primary-container text-on-primary font-label-lg text-label-lg shadow-md hover:bg-burgundy-light transition-all disabled:opacity-60 disabled:pointer-events-none"
+                    className="w-full sm:w-auto sm:shrink-0 whitespace-nowrap inline-flex items-center justify-center gap-2 px-8 py-3.5 rounded-xl bg-primary-container text-on-primary font-label-lg text-label-lg shadow-md hover:bg-burgundy-light transition-all disabled:opacity-60 disabled:pointer-events-none"
                     disabled={
                       register.isPending ||
                       (phoneCheck.status === "free" && !phoneValid)

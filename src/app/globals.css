@@ -32,6 +32,9 @@
   --color-input: var(--input);
   --color-border: var(--border);
   --color-destructive: var(--destructive);
+  /* Site sayfalarındaki form hataları `text-error` kullanıyor; tanımsız olduğu
+     için hata metinleri kırmızı görünmüyordu. */
+  --color-error: var(--destructive);
   --color-accent-foreground: var(--accent-foreground);
   --color-accent: var(--accent);
   --color-muted-foreground: var(--muted-foreground);

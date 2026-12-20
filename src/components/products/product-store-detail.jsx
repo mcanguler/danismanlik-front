@@ -30,6 +30,7 @@ import {
   isContractRequiredError,
 } from "@/lib/contracts";
 import { ROLES } from "@/lib/auth";
+import { QuickAuthDialog } from "@/components/auth/quick-auth-dialog";
 import { useAuth } from "@/lib/auth-hooks";
 import { ProductCard } from "@/components/products/product-card";
 import { ProductImageGallery } from "@/components/products/product-image-gallery";
@@ -319,6 +320,7 @@ function PurchasePanel({ product, initialVariationId = null }) {
     initialVariation ? variationToValues(initialVariation) : {}
   );
   const [pending, setPending] = useState(false);
+  const [authOpen, setAuthOpen] = useState(false);
 
   // Geçersiz kombinasyon engelleme: bir seçenek, mevcut seçimlerle en az
   // bir varyasyonla uyumluysa seçilebilir; değilse devre dışıdır.
@@ -624,17 +626,21 @@ function PurchasePanel({ product, initialVariationId = null }) {
       return;
     }
 
+    // Misafir: ürün sepete eklendi; giriş/kayıt sayfada açılan pencerede
+    // yapılır ve ödeme kaldığı yerden sürer (randevu sihirbazındaki gibi).
     if (status === "unauthenticated") {
-      toast.add({
-        title: "Giriş gerekli",
-        description: "Ödeme için giriş yapın; sepetiniz hesabınıza aktarılacak.",
-        type: "info",
-      });
       setPending(false);
-      router.push("/login?redirect=/sepet");
+      setAuthOpen(true);
       return;
     }
 
+    await continueToPayment();
+  };
+
+  // Sepet sunucu tarafında ödemeye dönüştürülür (misafir sepeti, oturum
+  // açıldıysa önce hesaba aktarılır: useCheckoutCart).
+  const continueToPayment = async () => {
+    setPending(true);
     let order;
     try {
       // Aktif mesafeli satış sözleşmesi varsa backend 422 döndürür;
@@ -889,6 +895,24 @@ function PurchasePanel({ product, initialVariationId = null }) {
           </div>
         </div>
       )}
+
+      <QuickAuthDialog
+        description="Ürün sepetinize eklendi. Ödemeye geçmek için telefon numaranızla giriş yapın ya da hemen üye olun."
+        onAuthenticated={(authUser) => {
+          if (authUser?.role !== ROLES.CUSTOMER) {
+            toast.add({
+              title: "Sipariş oluşturulamaz",
+              description: "Sipariş oluşturmak için müşteri hesabı gereklidir.",
+              type: "error",
+            });
+            return;
+          }
+          continueToPayment();
+        }}
+        onOpenChange={setAuthOpen}
+        open={authOpen}
+        purpose="siparişinize"
+      />
     </div>
   );
 }

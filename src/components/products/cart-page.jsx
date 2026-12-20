@@ -33,6 +33,7 @@ import {
 } from "@/lib/contracts";
 import {isApiError} from "@/lib/query-errors";
 import {ROLES} from "@/lib/auth";
+import {QuickAuthDialog} from "@/components/auth/quick-auth-dialog";
 import {useAuth} from "@/lib/auth-hooks";
 import {formatDateTimeTr, formatPrice} from "@/lib/format";
 import {
@@ -282,6 +283,7 @@ export function CartPage() {
         enabled: status === "authenticated",
     });
     const [contractAccepted, setContractAccepted] = useState(false);
+    const [authOpen, setAuthOpen] = useState(false);
     const updateItem = useUpdateCartItem();
     const deleteItem = useDeleteCartItem();
     const checkout = useCheckoutCart();
@@ -432,14 +434,10 @@ export function CartPage() {
     };
 
     const handleCheckout = async () => {
+        // Misafir: giriş/kayıt sepetten ayrılmadan açılan pencerede yapılır;
+        // sepet hesaba aktarılır, adres ve onaylar burada tamamlanır.
         if (status !== "authenticated") {
-            toast.add({
-                title: "Giriş gerekli",
-                description:
-                    "Ödeme için giriş yapmanız gerekiyor; sepetiniz hesabınıza aktarılacak.",
-                type: "info",
-            });
-            router.push("/login?redirect=/sepet");
+            setAuthOpen(true);
             return;
         }
         if (items.length === 0) {
@@ -840,6 +838,29 @@ export function CartPage() {
                     )}
                 </div>
             </div>
+            <QuickAuthDialog
+                description="Ödemeye geçmek için telefon numaranızla giriş yapın ya da hemen üye olun; sepetiniz hesabınıza aktarılır."
+                onAuthenticated={(authUser) => {
+                    if (authUser?.role !== ROLES.CUSTOMER) {
+                        toast.add({
+                            title: "Giriş gerekli",
+                            description: "Ödeme için müşteri hesabıyla giriş yapmalısınız.",
+                            type: "info",
+                        });
+                        return;
+                    }
+                    toast.add({
+                        title: "Sepetiniz hesabınıza aktarıldı",
+                        description: requiresShipping
+                            ? "Teslimat adresinizi seçip ödemeyi tamamlayabilirsiniz."
+                            : "Onayları işaretleyip ödemeyi tamamlayabilirsiniz.",
+                        type: "info",
+                    });
+                }}
+                onOpenChange={setAuthOpen}
+                open={authOpen}
+                purpose="siparişinize"
+            />
         </ServicesPageShell>
     );
 }

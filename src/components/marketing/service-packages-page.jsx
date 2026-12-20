@@ -21,10 +21,11 @@ import {ServicesPageShell} from "@/components/marketing/services-page";
 import {Button} from "@/components/ui/button";
 import {ContractAcceptance} from "@/components/contract/contract-acceptance";
 import {SiteConfirmModal} from "@/components/ui/site-modal";
+import {QuickAuthDialog} from "@/components/auth/quick-auth-dialog";
 import {cn} from "@/lib/utils";
 import {formatPrice} from "@/lib/format";
 import {toast} from "@/components/ui/toast";
-import {loginPath, ROLES} from "@/lib/auth";
+import {ROLES} from "@/lib/auth";
 import {useAuth} from "@/lib/auth-hooks";
 import {useCreateOrder} from "@/lib/orders";
 import {
@@ -376,6 +377,7 @@ function PurchasePanel({servicePackage}) {
     const {status, user} = useAuth();
     const createOrder = useCreateOrder();
     const [dialogOpen, setDialogOpen] = useState(false);
+    const [authOpen, setAuthOpen] = useState(false);
     const [contractAccepted, setContractAccepted] = useState(false);
 
     const price = formatPrice(servicePackage.price);
@@ -383,13 +385,10 @@ function PurchasePanel({servicePackage}) {
     const isCustomer = user?.role === ROLES.CUSTOMER;
 
     const handleBuyClick = () => {
+        // Misafir: giriş/kayıt sayfada açılan pencerede yapılır, ardından
+        // satın alma onayı kaldığı yerden açılır.
         if (status === "unauthenticated") {
-            toast.add({
-                title: "Giriş gerekli",
-                description: "Paket satın almak için lütfen giriş yapın.",
-                type: "info",
-            });
-            router.push(loginPath());
+            setAuthOpen(true);
             return;
         }
         if (!isCustomer) {
@@ -513,6 +512,23 @@ function PurchasePanel({servicePackage}) {
                     </p>
                 ) : null}
             </div>
+
+            <QuickAuthDialog
+                description="Paketi satın almak için telefon numaranızla giriş yapın ya da hemen üye olun; satın alma kaldığınız yerden devam eder."
+                onAuthenticated={(authUser) => {
+                    if (authUser?.role !== ROLES.CUSTOMER) {
+                        toast.add({
+                            title: "Satın alınamaz",
+                            description: "Paket satın alma yalnızca müşteri hesaplarıyla yapılabilir.",
+                            type: "error",
+                        });
+                        return;
+                    }
+                    setDialogOpen(true);
+                }}
+                onOpenChange={setAuthOpen}
+                open={authOpen}
+            />
 
             <SiteConfirmModal
                 confirmDisabled={!contractAccepted}

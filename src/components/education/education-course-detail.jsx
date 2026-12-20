@@ -22,12 +22,13 @@ import {
 import { ServicesPageShell } from "@/components/marketing/services-page";
 import { Button } from "@/components/ui/button";
 import { ContractAcceptance } from "@/components/contract/contract-acceptance";
+import { QuickAuthDialog } from "@/components/auth/quick-auth-dialog";
 import { SiteConfirmModal } from "@/components/ui/site-modal";
 import { cn } from "@/lib/utils";
 import { formatPrice, formatDateTr } from "@/lib/format";
 import { toast } from "@/components/ui/toast";
 import { ApiError } from "@/lib/api";
-import { loginPath, ROLES } from "@/lib/auth";
+import { ROLES } from "@/lib/auth";
 import { useAuth } from "@/lib/auth-hooks";
 import { useCreateOrder } from "@/lib/orders";
 import { useAddCartItem } from "@/lib/products";
@@ -264,6 +265,7 @@ function PurchasePanel({ course, ownership }) {
   const createOrder = useCreateOrder();
   const addCartItem = useAddCartItem();
   const [dialogOpen, setDialogOpen] = useState(false);
+  const [authOpen, setAuthOpen] = useState(false);
   const [addingToCart, setAddingToCart] = useState(false);
   const [contractAccepted, setContractAccepted] = useState(false);
   const [pendingOrder, setPendingOrder] = useState(null);
@@ -338,13 +340,10 @@ function PurchasePanel({ course, ownership }) {
   };
 
   const handleBuyClick = () => {
+    // Misafir: giriş/kayıt sayfada açılan pencerede yapılır, ardından
+    // kayıt onayı kaldığı yerden açılır (randevu sihirbazındaki gibi).
     if (status === "unauthenticated") {
-      toast.add({
-        title: "Giriş gerekli",
-        description: "Eğitime kaydolmak için lütfen giriş yapın.",
-        type: "info",
-      });
-      router.push(loginPath());
+      setAuthOpen(true);
       return;
     }
     if (!isCustomer) {
@@ -525,6 +524,25 @@ function PurchasePanel({ course, ownership }) {
           Kayıt sonrası içerikler anında hesabınıza tanımlanır.
         </p>
       )}
+
+      <QuickAuthDialog
+        description="Eğitime kaydolmak için telefon numaranızla giriş yapın ya da hemen üye olun; kaydınız kaldığınız yerden devam eder."
+        onAuthenticated={(authUser) => {
+          if (authUser?.role !== ROLES.CUSTOMER) {
+            toast.add({
+              title: "Kayıt yapılamaz",
+              description:
+                "Eğitime kayıt yalnızca müşteri hesaplarıyla yapılabilir.",
+              type: "error",
+            });
+            return;
+          }
+          setDialogOpen(true);
+        }}
+        onOpenChange={setAuthOpen}
+        open={authOpen}
+        purpose="eğitim kaydınıza"
+      />
 
       <SiteConfirmModal
         confirmDisabled={!contractAccepted}
