@@ -13,6 +13,8 @@ import {
   Store,
 } from "lucide-react";
 import { ORDER_STATUSES, useOrdersQuery } from "@/lib/orders";
+
+const PAGE_SIZE = 10;
 import { formatDateTimeTr, formatPrice } from "@/lib/format";
 import { getQueryErrorMessage } from "@/lib/query-errors";
 import { cn } from "@/lib/utils";
@@ -55,9 +57,13 @@ export function MyOrders() {
   const query = useOrdersQuery();
   const orders = [...(query.data ?? [])].sort(sortByDateDesc);
   const [filter, setFilter] = useState("all");
+  // P17-B08: Uzun listeler parça parça gösterilir.
+  const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
 
   const activeFilter = FILTERS.find((item) => item.key === filter) ?? FILTERS[0];
-  const visibleOrders = orders.filter(activeFilter.match);
+  const filteredOrders = orders.filter(activeFilter.match);
+  const visibleOrders = filteredOrders.slice(0, visibleCount);
+  const hiddenCount = filteredOrders.length - visibleOrders.length;
   const pendingCount = orders.filter(FILTERS[1].match).length;
 
   return (
@@ -118,7 +124,10 @@ export function MyOrders() {
                     : "bg-surface-container-low text-on-surface-variant hover:bg-surface-container"
                 )}
                 key={item.key}
-                onClick={() => setFilter(item.key)}
+                onClick={() => {
+                  setFilter(item.key);
+                  setVisibleCount(PAGE_SIZE);
+                }}
                 role="tab"
                 type="button"
               >
@@ -195,7 +204,7 @@ export function MyOrders() {
           </div>
         )}
 
-        {query.isSuccess && orders.length > 0 && visibleOrders.length === 0 && (
+        {query.isSuccess && orders.length > 0 && filteredOrders.length === 0 && (
           <p className="rounded-2xl bg-surface-container-lowest px-6 py-10 text-center font-body-md text-body-md text-on-surface-variant shadow-sm">
             Bu durumda sipariş bulunmuyor.
           </p>
@@ -251,6 +260,16 @@ export function MyOrders() {
             </div>
           );
         })}
+
+        {hiddenCount > 0 && (
+          <button
+            className="mx-auto flex min-h-11 items-center justify-center rounded-full bg-surface-container-low px-6 font-label-md text-label-md font-semibold text-primary transition-colors hover:bg-surface-container"
+            onClick={() => setVisibleCount((count) => count + PAGE_SIZE)}
+            type="button"
+          >
+            Daha fazla göster ({hiddenCount})
+          </button>
+        )}
       </div>
     </div>
   );

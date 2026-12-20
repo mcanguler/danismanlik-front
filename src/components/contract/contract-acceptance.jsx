@@ -103,10 +103,10 @@ export function ContractAcceptance({ itemTypes, onCheckedChange }) {
   if (fallback) {
     return (
       <div className="rounded-xl border border-primary/20 bg-primary/5 p-4">
-        <label className="flex cursor-pointer items-start gap-3">
+        <label className="flex min-h-11 cursor-pointer items-start gap-3 py-1">
           <input
             checked={accepted.has("__fallback")}
-            className="mt-0.5 h-4 w-4 shrink-0 cursor-pointer rounded accent-burgundy-light"
+            className="mt-0.5 size-5 shrink-0 cursor-pointer rounded accent-burgundy-light"
             onChange={(event) => toggle("__fallback", event.target.checked)}
             type="checkbox"
           />
@@ -140,12 +140,12 @@ export function ContractAcceptance({ itemTypes, onCheckedChange }) {
     <div className="flex flex-col gap-2 rounded-xl border border-primary/20 bg-primary/5 p-4">
       {contracts.map((contract) => (
         <label
-          className="flex cursor-pointer items-start gap-3"
+          className="flex min-h-11 cursor-pointer items-start gap-3 py-1"
           key={contract.type}
         >
           <input
             checked={accepted.has(contract.type)}
-            className="mt-0.5 h-4 w-4 shrink-0 cursor-pointer rounded accent-burgundy-light"
+            className="mt-0.5 size-5 shrink-0 cursor-pointer rounded accent-burgundy-light"
             onChange={(event) => toggle(contract.type, event.target.checked)}
             type="checkbox"
           />

@@ -251,3 +251,13 @@
     pointer-events: none;
   }
 }
+/* P17-B06: Mobilde form alanları en az 16 px; daha küçük yazı iOS Safari'de
+   odaklanınca sayfayı yakınlaştırıyor ve okunması zor. Katmansız kural
+   olduğu için Tailwind yardımcı sınıflarının önüne geçer. */
+@media (max-width: 767.98px) {
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+  select,
+  textarea {
+    font-size: 16px;
+  }
+}

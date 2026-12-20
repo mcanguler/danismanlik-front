@@ -12,7 +12,7 @@ export function WhatsAppButton() {
   return (
     <a
       aria-label="WhatsApp ile yazın"
-      className="fixed right-4 bottom-4 z-40 flex size-13 items-center justify-center rounded-full bg-[#25D366] text-white shadow-[0_12px_28px_rgba(0,0,0,0.18)] transition-transform hover:scale-105 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#25D366]"
+      className="fixed right-4 bottom-[calc(var(--bottom-bar-h,0px)+var(--cookie-banner-h,0px)+1rem)] z-40 flex size-13 items-center justify-center rounded-full bg-[#25D366] text-white shadow-[0_12px_28px_rgba(0,0,0,0.18)] transition-transform hover:scale-105 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#25D366]"
       href={whatsappUrl}
       rel="noopener noreferrer"
       target="_blank"

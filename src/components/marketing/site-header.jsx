@@ -87,6 +87,7 @@ export function SiteHeader({
 const [mobileOpen, setMobileOpen] = useState(false);
 const [accountOpen, setAccountOpen] = useState(false);
 const accountMenuRef = useRef(null);
+  const menuButtonRef = useRef(null);
 const router = useRouter();
 const pathname = usePathname();
 const { status, user } = useAuth();
@@ -153,6 +154,24 @@ const { status, user } = useAuth();
   };
 
   const logoutPending = !onAccountLogout && logout.isPending;
+
+  // P17-B02: Mobil menü açıkken Esc kapatır (odak düğmeye döner) ve arka
+  // sayfanın kaymasını engeller.
+  useEffect(() => {
+    if (!mobileOpen) return;
+    function handleKeyDown(event) {
+      if (event.key !== "Escape") return;
+      setMobileOpen(false);
+      menuButtonRef.current?.focus();
+    }
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [mobileOpen]);
 
   useEffect(() => {
     if (!accountOpen) return;
@@ -370,7 +389,7 @@ const { status, user } = useAuth();
                         ))
                       ) : (
                         <Link
-                          className="flex items-center gap-2.5 rounded-xl px-3 py-2.5 font-label-md text-label-md font-semibold text-primary-container transition-colors hover:bg-blush-surface"
+                          className="flex min-h-11 items-center gap-2.5 rounded-xl px-3 py-2.5 font-label-md text-label-md font-semibold text-primary-container transition-colors hover:bg-blush-surface"
                           href={roleHomePath(user?.role)}
                           onClick={() => setAccountOpen(false)}
                         >
@@ -417,7 +436,8 @@ const { status, user } = useAuth();
             <button
               className="xl:hidden size-11 rounded-full flex items-center justify-center text-primary hover:bg-blush-surface transition-colors"
               type="button"
-              aria-label="Menüyü aç"
+              ref={menuButtonRef}
+              aria-label={mobileOpen ? "Menüyü kapat" : "Menüyü aç"}
               aria-expanded={mobileOpen}
               onClick={() => setMobileOpen((open) => !open)}
             >
@@ -438,7 +458,7 @@ const { status, user } = useAuth();
           </div>
         </div>
         {mobileOpen && (
-          <div className="xl:hidden border-t border-border-delicate bg-canvas-pure px-4 pb-6 pt-2 shadow-[0_12px_32px_rgba(92,29,36,0.08)]">
+          <div className="xl:hidden max-h-[calc(100dvh-4.5rem)] overflow-y-auto overscroll-contain border-t border-border-delicate bg-canvas-pure px-4 pb-6 pt-2 shadow-[0_12px_32px_rgba(92,29,36,0.08)]">
             <nav className="flex flex-col">
               {links.map((link) => {
                 if (link.children?.length > 0) {
@@ -448,14 +468,14 @@ const { status, user } = useAuth();
                       key={`${link.href}-${link.label}`}
                     >
                       <MenuLink
-                        className="block py-3 font-label-lg text-label-lg text-on-surface-variant"
+                        className="flex min-h-11 items-center py-2 font-label-lg text-label-lg text-on-surface-variant"
                         link={link}
                       />
-                      <div className="flex flex-col pb-3 pl-4">
+                      <div className="flex flex-col pb-2 pl-4">
                         {link.children.map((child) => (
                           <div key={`${child.href}-${child.label}`}>
                             <MenuLink
-                              className="py-1.5 font-body-md text-body-md text-on-surface-variant transition-colors hover:text-primary-container"
+                              className="flex min-h-11 items-center py-1 font-body-md text-body-md text-on-surface-variant transition-colors hover:text-primary-container"
                               link={child}
                               onNavigate={() => setMobileOpen(false)}
                             />
@@ -463,7 +483,7 @@ const { status, user } = useAuth();
                               <div className="flex flex-col pl-4">
                                 {child.children.map((grandChild) => (
                                   <MenuLink
-                                    className="py-1 font-body-sm text-body-sm text-muted-foreground transition-colors hover:text-primary-container"
+                                    className="flex min-h-11 items-center py-1 font-body-sm text-body-sm text-muted-foreground transition-colors hover:text-primary-container"
                                     key={`${grandChild.href}-${grandChild.label}`}
                                     link={grandChild}
                                     onNavigate={() => setMobileOpen(false)}
@@ -484,7 +504,7 @@ const { status, user } = useAuth();
                   >
                     <MenuLink
                       className={cn(
-                        "block py-3 font-label-lg text-label-lg",
+                        "flex min-h-11 items-center py-2 font-label-lg text-label-lg",
                         link.active
                           ? "text-primary-container font-semibold"
                           : "text-on-surface-variant hover:text-primary-container"
@@ -494,10 +514,10 @@ const { status, user } = useAuth();
                     />
                     {link.dropdownSource === "service-categories" &&
                       categories.length > 0 && (
-                        <div className="flex flex-col pb-3 pl-4">
+                        <div className="flex flex-col pb-2 pl-4">
                           {categories.map((category) => (
                             <Link
-                              className="py-1.5 font-body-md text-body-md text-on-surface-variant transition-colors hover:text-primary-container"
+                              className="flex min-h-11 items-center py-1 font-body-md text-body-md text-on-surface-variant transition-colors hover:text-primary-container"
                               href={categoryHref(category)}
                               key={category.id}
                               onClick={() => setMobileOpen(false)}
@@ -519,7 +539,7 @@ const { status, user } = useAuth();
                       {dashboardLinks.map((item) => (
                         <Link
                           aria-current={item.href === activeAccountHref ? "page" : undefined}
-                          className="flex items-center gap-2.5 rounded-xl px-3 py-2.5 font-label-md text-label-md text-on-surface-variant transition-colors hover:bg-blush-surface hover:text-primary-container aria-[current=page]:bg-blush-surface aria-[current=page]:font-semibold aria-[current=page]:text-primary-container"
+                          className="flex min-h-11 items-center gap-2.5 rounded-xl px-3 py-2.5 font-label-md text-label-md text-on-surface-variant transition-colors hover:bg-blush-surface hover:text-primary-container aria-[current=page]:bg-blush-surface aria-[current=page]:font-semibold aria-[current=page]:text-primary-container"
                           href={item.href}
                           key={item.href}
                           onClick={() => setMobileOpen(false)}

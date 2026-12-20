@@ -419,8 +419,9 @@ export function ProductEditor({ product = null }) {
   return (
     <div className="w-full flex-1">
       {/* Yapışkan üst çubuk: başlık, durum ve tek kaydet butonu */}
-      <div className="sticky top-14 z-20 border-b md:top-16 bg-background/95 px-4 py-3 backdrop-blur supports-backdrop-filter:bg-background/80">
-        <div className="flex flex-wrap items-center gap-3">
+      {/* P17-B10: Mobilde sabit başlık tek satıra iner (açıklama gizli, "Mağazada Gör" yalnız simge). */}
+      <div className="sticky top-14 z-20 border-b md:top-16 bg-background/95 px-4 py-2 md:py-3 backdrop-blur supports-backdrop-filter:bg-background/80">
+        <div className="flex items-center gap-2 md:flex-wrap md:gap-3">
           <Button
             aria-label="Ürünlere dön"
             render={<Link href="/dashboard/admin/urunler" />}
@@ -437,24 +438,25 @@ export function ProductEditor({ product = null }) {
               {isEdit && <StatusBadge active={product.is_active} />}
             </div>
             {hasUnsaved ? (
-              <p className="flex items-center gap-1 text-xs text-amber-600">
+              <p className="flex items-center gap-1 text-xs text-amber-600 max-md:sr-only">
                 <span className="size-1.5 rounded-full bg-amber-500" />
                 Kaydedilmemiş değişiklikler var
               </p>
             ) : (
-              <p className="text-xs text-muted-foreground">
+              <p className="text-xs text-muted-foreground max-md:hidden">
                 {isEdit ? "Tüm değişiklikler kaydedildi" : "Zorunlu alanlar: başlık ve fiyat"}
               </p>
             )}
           </div>
           {isEdit && product.slug && (
             <Button
+              aria-label="Mağazada Gör"
               render={<Link href={`/urunler/${product.slug}`} target="_blank" />}
               size="sm"
               variant="outline"
             >
               <ExternalLink className="size-4" />
-              Mağazada Gör
+              <span className="max-md:hidden">Mağazada Gör</span>
             </Button>
           )}
           <Button

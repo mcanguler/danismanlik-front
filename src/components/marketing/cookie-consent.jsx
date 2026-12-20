@@ -4,6 +4,8 @@ import { useSyncExternalStore } from "react";
 import Link from "next/link";
 import { Cookie } from "lucide-react";
 
+import { useBottomOffsetVar } from "@/lib/bottom-offset";
+
 /**
  * P14-B06: Çerez / KVKK bildirimi.
  *
@@ -49,16 +51,19 @@ export function hasCookieConsent() {
 export function CookieConsent() {
   // Sunucuda "unknown": bildirim yalnız tarayıcıda, seçim yapılmamışsa çıkar.
   const consent = useSyncExternalStore(subscribe, readConsent, () => "unknown");
+  const bannerRef = useBottomOffsetVar("--cookie-banner-h");
 
   if (consent !== null) return null;
 
   return (
     <div
       aria-label="Çerez bildirimi"
-      className="fixed inset-x-3 bottom-3 z-60 mx-auto max-w-3xl rounded-2xl bg-canvas-pure p-4 shadow-[0_24px_48px_rgba(92,29,36,0.18)] ring-1 ring-border-delicate sm:p-5"
+      ref={bannerRef}
+      // Sayfada sabit alt çubuk varsa (sepetteki ödeme çubuğu) onun üstünde durur.
+      className="fixed inset-x-3 bottom-[calc(var(--bottom-bar-h,0px)+0.75rem)] z-60 mx-auto max-w-3xl rounded-2xl bg-canvas-pure p-3 shadow-[0_24px_48px_rgba(92,29,36,0.18)] ring-1 ring-border-delicate sm:p-5"
       role="region"
     >
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:gap-4">
         <div className="flex flex-1 gap-3">
           <Cookie className="mt-0.5 size-5 shrink-0 text-primary-container" />
           <p className="font-body-sm text-body-sm text-on-surface-variant">
@@ -75,14 +80,14 @@ export function CookieConsent() {
         </div>
         <div className="flex shrink-0 gap-2">
           <button
-            className="rounded-full px-4 py-2 font-label-md text-label-md text-primary-container ring-1 ring-border-delicate transition-colors hover:bg-blush-surface"
+            className="min-h-11 flex-1 rounded-full px-5 py-2 sm:flex-none font-label-md text-label-md text-primary-container ring-1 ring-border-delicate transition-colors hover:bg-blush-surface"
             onClick={() => saveConsent("rejected")}
             type="button"
           >
             Reddet
           </button>
           <button
-            className="rounded-full bg-primary-container px-4 py-2 font-label-md text-label-md text-white transition-colors hover:bg-burgundy-light"
+            className="min-h-11 flex-1 rounded-full bg-primary-container px-5 py-2 sm:flex-none font-label-md text-label-md text-white transition-colors hover:bg-burgundy-light"
             onClick={() => saveConsent("accepted")}
             type="button"
           >

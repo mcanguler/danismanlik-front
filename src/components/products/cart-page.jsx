@@ -50,6 +50,7 @@ import {
     useUpdateCartItem,
 } from "@/lib/products";
 import {useOrdersQuery} from "@/lib/orders";
+import {useBottomOffsetVar} from "@/lib/bottom-offset";
 import {toast} from "@/components/ui/toast";
 
 function errorMessage(error) {
@@ -261,7 +262,7 @@ function CartItem({item, onQuantityChange, onRemove, busy, remainingQty, otherQt
           </span>
                     <button
                         aria-label="Sepetten kaldır"
-                        className="text-muted-foreground transition-colors hover:text-destructive disabled:opacity-50"
+                        className="-mr-2 inline-flex size-11 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive disabled:opacity-50"
                         disabled={busy}
                         type="button"
                         onClick={() => onRemove(item)}
@@ -276,6 +277,8 @@ function CartItem({item, onQuantityChange, onRemove, busy, remainingQty, otherQt
 
 export function CartPage() {
     const router = useRouter();
+    // P17-B01: Çerez bildirimi ve WhatsApp düğmesi mobil ödeme çubuğunun üstünde durur.
+    const bottomBarRef = useBottomOffsetVar("--bottom-bar-h");
     const {status, user} = useAuth();
     const isGuest = status !== "authenticated";
     const cartQuery = useCartQuery({enabled: status !== "loading"});
@@ -802,6 +805,7 @@ export function CartPage() {
                     )}
                     {items.length > 0 && (
                         <div
+                            ref={bottomBarRef}
                             className="fixed inset-x-0 bottom-0 z-30 border-t border-border-delicate bg-canvas-pure/95 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] shadow-lg backdrop-blur lg:hidden"
                             data-testid="mobil-odeme-cubugu"
                         >

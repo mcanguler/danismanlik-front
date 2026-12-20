@@ -140,7 +140,8 @@ function SlotPicker({ availabilityQuery, slots, selectedSlot, onSelectSlot }) {
             {group.slots.map((slot) => (
                 <button
                     className={cn(
-                        "px-2 py-2 rounded-lg text-xs sm:text-sm transition-all text-center",
+                        // P17-B07: Saat düğmeleri tek satır ve eşit yükseklikte.
+                        "flex min-h-11 items-center justify-center whitespace-nowrap px-1 py-2 rounded-lg text-xs tabular-nums sm:text-sm transition-all text-center",
                         selectedSlot?.start === slot.start
                             ? "bg-primary-container text-on-primary font-semibold shadow-sm"
                             : "bg-surface-container-low text-on-surface hover:bg-blush-hover"
@@ -210,7 +211,7 @@ function MonthCalendar({ selectedDate, onSelectDate, workingDays = null }) {
     <div className="flex flex-col">
       <div className="flex items-center justify-between py-2 mb-4">
         <button
-          className="w-9 h-9 rounded-full flex items-center justify-center text-on-surface-variant hover:bg-surface-container hover:text-primary transition-colors disabled:opacity-40 disabled:pointer-events-none"
+          className="size-11 rounded-full flex items-center justify-center text-on-surface-variant hover:bg-surface-container hover:text-primary transition-colors disabled:opacity-40 disabled:pointer-events-none"
           disabled={!canGoPrev}
           onClick={() => goMonth(-1)}
           type="button"
@@ -222,7 +223,7 @@ function MonthCalendar({ selectedDate, onSelectDate, workingDays = null }) {
           {TR_MONTHS[monthIndex]} {year}
         </div>
         <button
-          className="w-9 h-9 rounded-full flex items-center justify-center text-on-surface-variant hover:bg-surface-container hover:text-primary transition-colors"
+          className="size-11 rounded-full flex items-center justify-center text-on-surface-variant hover:bg-surface-container hover:text-primary transition-colors"
           onClick={() => goMonth(1)}
           type="button"
           aria-label="Sonraki ay"
