@@ -2,7 +2,14 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { CircleAlert, LoaderCircle, Lock, Mail, User, UserPlus } from "lucide-react";
+import {
+  CircleAlert,
+  LoaderCircle,
+  Lock,
+  Mail,
+  User,
+  UserPlus,
+} from "lucide-react";
 import { KvkkModalLink } from "@/components/kvkk-modal";
 import { PhoneInput, normalizePhoneToE164 } from "@/components/phone-input";
 import { PasswordInput } from "@/components/ui/password-input";
@@ -10,6 +17,7 @@ import { SiteModal } from "@/components/ui/site-modal";
 import { toast } from "@/components/ui/toast";
 import { api, ApiError } from "@/lib/api";
 import { useLogin, useRegister } from "@/lib/auth-hooks";
+import { cn } from "@/lib/utils";
 
 const INPUT_CLASS =
   "w-full px-4 py-3 rounded-xl border border-border-delicate bg-canvas-cream text-on-surface placeholder:text-outline font-body-md text-body-md outline-none transition-all focus:border-primary-container/40 focus:bg-canvas-pure";
@@ -111,7 +119,7 @@ export function QuickAuthDialog({
       {
         onSuccess: ({ user }) => finish(user, "Giriş yapıldı"),
         onError: (error) => setErrors({ password: errorMessage(error) }),
-      }
+      },
     );
   };
 
@@ -167,7 +175,8 @@ export function QuickAuthDialog({
               else if (field === "email") fieldErrors.email = message;
               else if (field === "first_name" || field === "last_name") {
                 fieldErrors.name = fieldErrors.name ?? message;
-              } else if (field === "password") fieldErrors.newPassword = message;
+              } else if (field === "password")
+                fieldErrors.newPassword = message;
               else if (field === "password_confirmation") {
                 fieldErrors.newPasswordConfirmation = message;
               }
@@ -182,7 +191,7 @@ export function QuickAuthDialog({
             });
           }
         },
-      }
+      },
     );
   };
 
@@ -198,6 +207,9 @@ export function QuickAuthDialog({
 
   const pending = login.isPending || register.isPending;
   const mode = phoneValid ? phoneCheck.status : "idle";
+  // Yeni üye kaydında form uzuyor: masaüstünde pencere genişler ve alanlar
+  // iki sütuna dizilir; mobilde alttan açılan tek sütun düzeni korunur.
+  const wide = mode === "free";
 
   return (
     <SiteModal
@@ -205,10 +217,14 @@ export function QuickAuthDialog({
       icon={mode === "free" ? UserPlus : Lock}
       onOpenChange={handleOpenChange}
       open={open}
-      size="sm"
+      size={wide ? "xl" : "sm"}
       title={title}
     >
-      <form className="space-y-4" noValidate onSubmit={handleSubmit}>
+      <form
+        className={cn("grid gap-4", wide && "sm:grid-cols-2 sm:gap-x-5")}
+        noValidate
+        onSubmit={handleSubmit}
+      >
         <div className="space-y-2">
           <label className={LABEL_CLASS} htmlFor="quick-auth-phone">
             Telefon Numaranız
@@ -225,6 +241,12 @@ export function QuickAuthDialog({
             value={form.phone}
           />
           <FieldError message={errors.phone} />
+          {mode === "free" && (
+            <p className="font-body-sm text-body-sm text-on-surface-variant">
+              Bu numara kayıtlı değil. Birkaç bilgiyle hemen üye olun;
+              siparişlerinizi hesabınızdan takip edebilirsiniz.
+            </p>
+          )}
           {mode === "checking" && (
             <p className="flex items-center gap-2 font-body-sm text-body-sm text-secondary">
               <LoaderCircle className="size-4 animate-spin" />
@@ -274,11 +296,7 @@ export function QuickAuthDialog({
         )}
 
         {mode === "free" && (
-          <div className="space-y-4">
-            <p className="font-body-sm text-body-sm text-on-surface-variant">
-              Bu numara kayıtlı değil. Birkaç bilgiyle hemen üye olun;
-              siparişlerinizi daha sonra hesabınızdan takip edebilirsiniz.
-            </p>
+          <>
             <div className="space-y-2">
               <label className={LABEL_CLASS} htmlFor="quick-auth-name">
                 Adınız Soyadınız
@@ -297,7 +315,7 @@ export function QuickAuthDialog({
               </div>
               <FieldError message={errors.name} />
             </div>
-            <div className="space-y-2">
+            <div className="space-y-2 sm:col-span-2">
               <label className={LABEL_CLASS} htmlFor="quick-auth-email">
                 E-Posta Adresiniz (isteğe bağlı)
               </label>
@@ -350,45 +368,61 @@ export function QuickAuthDialog({
               />
               <FieldError message={errors.newPasswordConfirmation} />
             </div>
-            <div className="space-y-1">
-              <label className="flex min-h-11 cursor-pointer items-start gap-3 py-1">
-                <input
-                  checked={form.consent}
-                  className="mt-0.5 size-5 shrink-0 cursor-pointer accent-burgundy-light"
-                  onChange={(event) => update("consent", event.target.checked)}
-                  type="checkbox"
-                />
-                <span className="font-body-sm text-body-sm text-on-surface-variant">
-                  <KvkkModalLink className="underline hover:text-primary-container" />
-                  &apos;ni okudum ve onaylıyorum.
-                </span>
-              </label>
-              <FieldError message={errors.consent} />
+            <div className="flex flex-col gap-4 pt-1 sm:col-span-2 sm:flex-row sm:items-center sm:justify-between">
+              <div className="space-y-1">
+                <label className="flex min-h-11 cursor-pointer items-start gap-3 py-1">
+                  <input
+                    checked={form.consent}
+                    className="mt-0.5 size-5 shrink-0 cursor-pointer accent-burgundy-light"
+                    onChange={(event) =>
+                      update("consent", event.target.checked)
+                    }
+                    type="checkbox"
+                  />
+                  <span className="font-body-sm text-body-sm text-on-surface-variant">
+                    <KvkkModalLink className="underline hover:text-primary-container" />
+                    &apos;ni okudum ve onaylıyorum.
+                  </span>
+                </label>
+                <FieldError message={errors.consent} />
+              </div>
+              <SubmitButton mode={mode} pending={pending} wide />
             </div>
-          </div>
+          </>
         )}
 
-        {(mode === "exists" || mode === "free") && (
-          <button className={PRIMARY_BUTTON_CLASS} disabled={pending} type="submit">
-            {pending ? (
-              <LoaderCircle className="size-5 animate-spin" />
-            ) : mode === "exists" ? (
-              <Lock className="size-5" />
-            ) : (
-              <UserPlus className="size-5" />
-            )}
-            <span>
-              {pending
-                ? mode === "exists"
-                  ? "Giriş yapılıyor..."
-                  : "Kayıt oluşturuluyor..."
-                : mode === "exists"
-                  ? "Giriş Yap ve Devam Et"
-                  : "Kayıt Ol ve Devam Et"}
-            </span>
-          </button>
-        )}
+        {mode === "exists" && <SubmitButton mode={mode} pending={pending} />}
       </form>
     </SiteModal>
+  );
+}
+
+function SubmitButton({ mode, pending, wide = false }) {
+  return (
+    <button
+      className={cn(
+        PRIMARY_BUTTON_CLASS,
+        wide && "sm:w-auto sm:shrink-0 sm:whitespace-nowrap sm:px-8",
+      )}
+      disabled={pending}
+      type="submit"
+    >
+      {pending ? (
+        <LoaderCircle className="size-5 animate-spin" />
+      ) : mode === "exists" ? (
+        <Lock className="size-5" />
+      ) : (
+        <UserPlus className="size-5" />
+      )}
+      <span>
+        {pending
+          ? mode === "exists"
+            ? "Giriş yapılıyor..."
+            : "Kayıt oluşturuluyor..."
+          : mode === "exists"
+            ? "Giriş Yap ve Devam Et"
+            : "Kayıt Ol ve Devam Et"}
+      </span>
+    </button>
   );
 }
