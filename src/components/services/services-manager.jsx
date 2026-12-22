@@ -1,16 +1,19 @@
 "use client";
 
 import { useState } from "react";
+import { useRouter } from "next/navigation";
 import {
   CircleAlert,
   Image as ImageIcon,
   LoaderCircle,
   Pencil,
   Plus,
+  Search,
   Trash2,
   Briefcase,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { StatusBadge } from "@/components/ui/status-badge";
 import {
@@ -34,7 +37,26 @@ import {
 import { ApiError } from "@/lib/api";
 import { toast } from "@/components/ui/toast";
 import { useDeleteService, useServicesQuery } from "@/lib/services";
-import { ServiceFormDialog } from "@/components/services/service-form-dialog";
+
+const LIST_PATH = "/dashboard/admin/hizmetler";
+
+const STATUS_FILTERS = [
+  { label: "Tümü", value: "all" },
+  { label: "Aktif", value: "1" },
+  { label: "Pasif", value: "0" },
+];
+
+const selectClassName =
+  "h-8 rounded-lg border border-input bg-transparent px-2.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 dark:bg-input/30";
+
+function normalizeSearch(value) {
+  return String(value ?? "").trim().toLocaleLowerCase("tr-TR");
+}
+
+function categoryIdOf(service) {
+  const id = service.service_category_id ?? service.service_category?.id;
+  return id == null ? "" : String(id);
+}
 
 function getErrorMessage(error) {
   if (error instanceof ApiError) return error.message;
@@ -53,12 +75,48 @@ function ServiceAvatar({ service }) {
 }
 
 export function ServicesManager() {
-  const [dialogState, setDialogState] = useState(null);
+  const router = useRouter();
   const [deleting, setDeleting] = useState(null);
   const deleteMutation = useDeleteService();
 
+  const [search, setSearch] = useState("");
+  const [status, setStatus] = useState("all");
+  const [categoryId, setCategoryId] = useState("");
+
   const query = useServicesQuery();
   const services = query.data ?? [];
+
+  // Kategori seçenekleri listedeki hizmetlerden türetilir (ek istek yok).
+  const categoryOptions = [];
+  const seenCategoryIds = new Set();
+  for (const service of services) {
+    const id = categoryIdOf(service);
+    if (!id || seenCategoryIds.has(id)) continue;
+    seenCategoryIds.add(id);
+    categoryOptions.push({
+      id,
+      name: service.service_category?.name ?? `Kategori #${id}`,
+    });
+  }
+  categoryOptions.sort((a, b) => a.name.localeCompare(b.name, "tr"));
+
+  const searchTerm = normalizeSearch(search);
+  const isFiltered = searchTerm !== "" || status !== "all" || categoryId !== "";
+  const filteredServices = services.filter((item) => {
+    if (status !== "all" && String(Number(item.is_active)) !== status) {
+      return false;
+    }
+    if (categoryId && categoryIdOf(item) !== categoryId) return false;
+    if (searchTerm && !normalizeSearch(item.name).includes(searchTerm)) {
+      return false;
+    }
+    return true;
+  });
+  const clearFilters = () => {
+    setSearch("");
+    setStatus("all");
+    setCategoryId("");
+  };
 
   const handleDelete = () => {
     if (!deleting) return;
@@ -79,22 +137,64 @@ export function ServicesManager() {
   };
 
   return (
-    <div className="mx-auto w-full max-w-5xl flex-1 px-4 py-6">
+    <div className="w-full flex-1 px-4 py-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-xl font-semibold tracking-tight">Hizmetler</h1>
           <p className="mt-0.5 text-sm text-muted-foreground">
-            {services.length} hizmet
+            {isFiltered
+              ? `${filteredServices.length} / ${services.length} hizmet`
+              : `${services.length} hizmet`}
           </p>
         </div>
         <Button
           size="lg"
           className="h-10"
-          onClick={() => setDialogState({ service: null })}
+          onClick={() => router.push(`${LIST_PATH}/yeni`)}
         >
           <Plus className="size-4" />
           Yeni Hizmet
         </Button>
+      </div>
+
+      <div className="mt-4 flex flex-wrap items-center gap-2">
+        <div className="relative w-full sm:w-64">
+          <Search className="absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
+          <Input
+            aria-label="Hizmet ara"
+            className="pl-8"
+            onChange={(event) => setSearch(event.target.value)}
+            placeholder="Hizmet adı ara"
+            type="search"
+            value={search}
+          />
+        </div>
+        <div className="flex items-center gap-1.5">
+          {STATUS_FILTERS.map(({ label, value }) => (
+            <Button
+              key={value}
+              size="sm"
+              variant={status === value ? "default" : "outline"}
+              onClick={() => setStatus(value)}
+              aria-pressed={status === value}
+            >
+              {label}
+            </Button>
+          ))}
+        </div>
+        <select
+          aria-label="Kategori filtresi"
+          className={selectClassName}
+          onChange={(event) => setCategoryId(event.target.value)}
+          value={categoryId}
+        >
+          <option value="">Tüm kategoriler</option>
+          {categoryOptions.map((category) => (
+            <option key={category.id} value={category.id}>
+              {category.name}
+            </option>
+          ))}
+        </select>
       </div>
 
       <div className="mt-4">
@@ -123,21 +223,35 @@ export function ServicesManager() {
             <p className="text-sm text-muted-foreground">
               İlk hizmeti ekleyerek başlayın
             </p>
-            <Button variant="outline" onClick={() => setDialogState({ service: null })}>
+            <Button variant="outline" onClick={() => router.push(`${LIST_PATH}/yeni`)}>
               <Plus className="size-4" />
               Yeni Hizmet
             </Button>
           </div>
         )}
 
-        {query.isSuccess && services.length > 0 && (
+        {query.isSuccess &&
+          services.length > 0 &&
+          filteredServices.length === 0 && (
+            <div className="flex flex-col items-center gap-3 rounded-xl border px-4 py-14 text-center">
+              <Search className="size-7 text-muted-foreground" />
+              <p className="text-sm font-medium">
+                Filtreye uygun hizmet bulunamadı
+              </p>
+              <Button variant="outline" onClick={clearFilters}>
+                Filtreleri temizle
+              </Button>
+            </div>
+          )}
+
+        {query.isSuccess && filteredServices.length > 0 && (
           <>
             <div className="hidden overflow-hidden rounded-xl border md:block">
               <Table>
                 <TableHeader>
                   <TableRow>
                     <TableHead className="pl-4 w-14">Görsel</TableHead>
-                    <TableHead>Name</TableHead>
+                    <TableHead>Ad</TableHead>
                     <TableHead>Kategori</TableHead>
                     <TableHead>Slug</TableHead>
                     <TableHead>Durum</TableHead>
@@ -146,7 +260,7 @@ export function ServicesManager() {
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {services.map((item) => (
+                  {filteredServices.map((item) => (
                     <TableRow key={item.id}>
                       <TableCell className="pl-4">
                         <ServiceAvatar service={item} />
@@ -171,7 +285,7 @@ export function ServicesManager() {
                           <Button
                             variant="ghost"
                             size="icon-sm"
-                            onClick={() => setDialogState({ service: item })}
+                            onClick={() => router.push(`${LIST_PATH}/${item.id}`)}
                             aria-label={`${item.name} düzenle`}
                           >
                             <Pencil className="size-4" />
@@ -194,7 +308,7 @@ export function ServicesManager() {
             </div>
 
             <div className="flex flex-col gap-3 md:hidden">
-              {services.map((item) => (
+              {filteredServices.map((item) => (
                 <div
                   key={item.id}
                   className="rounded-xl border bg-card p-4"
@@ -221,7 +335,7 @@ export function ServicesManager() {
                         size="sm"
                         variant="outline"
                         className="h-9"
-                        onClick={() => setDialogState({ service: item })}
+                        onClick={() => router.push(`${LIST_PATH}/${item.id}`)}
                       >
                         <Pencil className="size-3.5" />
                         Düzenle
@@ -243,15 +357,6 @@ export function ServicesManager() {
           </>
         )}
       </div>
-
-      <ServiceFormDialog
-        key={dialogState ? (dialogState.service?.id ?? "new") : "closed"}
-        open={Boolean(dialogState)}
-        service={dialogState?.service ?? null}
-        onOpenChange={(open) => {
-          if (!open) setDialogState(null);
-        }}
-      />
 
       <AlertDialog
         open={Boolean(deleting)}

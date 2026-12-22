@@ -1,8 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
-import { CircleAlert, LoaderCircle, ReceiptText, Search } from "lucide-react";
+import { CircleAlert, LoaderCircle, Plus, ReceiptText, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -19,9 +19,10 @@ import {
   ORDER_STATUS_LABELS,
   useAdminOrdersQuery,
 } from "@/lib/orders";
-import { formatDateTimeTr, formatPrice } from "@/lib/format";
+import { formatAmount, formatDateTimeTr } from "@/lib/format";
 import { getQueryErrorMessage } from "@/lib/query-errors";
 import { cn } from "@/lib/utils";
+import { useUrlFilters } from "@/lib/use-url-filters";
 
 const STATUS_OPTIONS = [
   "",
@@ -46,31 +47,53 @@ function OrderStatusBadge({ status }) {
 }
 
 export function AdminOrdersManager() {
-  const [filters, setFilters] = useState({
-    order_no: "",
+  // Filtreler ve sayfa URL ile eşlenir (?status=PENDING&page=2); panodaki kısayollar bu parametrelerle açar.
+  const [urlState, setUrlState] = useUrlFilters({
+    search: "",
     status: "",
     created_from: "",
     created_to: "",
+    page: 1,
   });
-  const [page, setPage] = useState(1);
+  const { page, ...filters } = urlState;
+  const setPage = (next) =>
+    setUrlState((current) => ({
+      ...current,
+      page: typeof next === "function" ? next(current.page) : next,
+    }));
+
+  const rangeInvalid = Boolean(
+    filters.created_from &&
+      filters.created_to &&
+      filters.created_to < filters.created_from
+  );
 
   const query = useAdminOrdersQuery({
-    order_no: filters.order_no,
+    search: filters.search,
     status: filters.status,
     created_from: filters.created_from,
     created_to: filters.created_to,
     page,
-  });
+  }, { enabled: !rangeInvalid });
   const orders = query.data?.items ?? [];
   const meta = query.data?.meta;
 
   const updateFilter = (key, value) => {
-    setFilters((current) => ({ ...current, [key]: value }));
-    setPage(1);
+    setUrlState((current) => ({ ...current, [key]: value, page: 1 }));
   };
 
+  // Arama 300 ms bekletilir (her tuş vuruşunda istek atılmaz).
+  const [searchInput, setSearchInput] = useState(filters.search);
+  useEffect(() => {
+    if (searchInput === filters.search) return undefined;
+    const timer = setTimeout(() => {
+      setUrlState((current) => ({ ...current, search: searchInput, page: 1 }));
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [searchInput, filters.search, setUrlState]);
+
   return (
-    <div className="mx-auto w-full max-w-5xl flex-1 px-4 py-6">
+    <div className="w-full flex-1 px-4 py-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-xl font-semibold tracking-tight">Siparişler</h1>
@@ -78,17 +101,24 @@ export function AdminOrdersManager() {
             {meta ? `${meta.total} sipariş` : "Tüm siparişler"}
           </p>
         </div>
+        <Button
+          className="h-10"
+          render={<Link href="/dashboard/admin/siparisler/yeni" />}
+        >
+          <Plus className="size-4" />
+          Yeni Sipariş
+        </Button>
       </div>
 
       <div className="mt-4 flex flex-wrap items-center gap-2">
         <div className="relative">
           <Search className="absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
           <Input
-            className="w-48 pl-8"
-            onChange={(event) => updateFilter("order_no", event.target.value)}
-            placeholder="Sipariş no ara"
+            className="w-64 pl-8"
+            onChange={(event) => setSearchInput(event.target.value)}
+            placeholder="Sipariş no, müşteri, telefon veya e-posta ara"
             type="text"
-            value={filters.order_no}
+            value={searchInput}
           />
         </div>
         <select
@@ -108,6 +138,7 @@ export function AdminOrdersManager() {
         <Input
           aria-label="Başlangıç tarihi"
           className="w-40"
+          max={filters.created_to || undefined}
           onChange={(event) => updateFilter("created_from", event.target.value)}
           type="date"
           value={filters.created_from}
@@ -115,11 +146,21 @@ export function AdminOrdersManager() {
         <Input
           aria-label="Bitiş tarihi"
           className="w-40"
+          min={filters.created_from || undefined}
           onChange={(event) => updateFilter("created_to", event.target.value)}
           type="date"
           value={filters.created_to}
         />
       </div>
+      {rangeInvalid && (
+        <p
+          className="mt-2 text-sm text-destructive"
+          data-testid="tarih-araligi-hata"
+          role="alert"
+        >
+          Bitiş tarihi başlangıç tarihinden önce olamaz.
+        </p>
+      )}
 
       <div className="mt-4">
         {query.isPending && (
@@ -189,7 +230,7 @@ export function AdminOrdersManager() {
                         </span>
                       </TableCell>
                       <TableCell className="whitespace-nowrap text-sm font-medium">
-                        {formatPrice(order.totalAmount)} {order.currency}
+                        {formatAmount(order.totalAmount, order.currency) ?? "—"}
                       </TableCell>
                       <TableCell>
                         <OrderStatusBadge status={order.status} />
@@ -229,7 +270,7 @@ export function AdminOrdersManager() {
                   </div>
                   <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-0.5 text-xs text-muted-foreground">
                     <span className="font-medium text-foreground">
-                      {formatPrice(order.totalAmount)} {order.currency}
+                      {formatAmount(order.totalAmount, order.currency) ?? "—"}
                     </span>
                     <span>{formatDateTimeTr(order.createdAt)}</span>
                   </div>

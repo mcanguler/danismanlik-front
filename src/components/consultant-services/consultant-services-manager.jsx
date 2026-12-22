@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { useRouter } from "next/navigation";
 import { CircleAlert, LoaderCircle, Pencil, Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { StatusBadge } from "@/components/ui/status-badge";
@@ -24,11 +25,13 @@ import {
 } from "@/components/ui/alert-dialog";
 import { ApiError } from "@/lib/api";
 import { toast } from "@/components/ui/toast";
+import { formatPrice } from "@/lib/format";
 import {
   useConsultantServicesQuery,
   useDeleteConsultantService,
 } from "@/lib/consultant-services";
-import { ConsultantServiceFormDialog } from "@/components/consultant-services/consultant-service-form-dialog";
+
+const LIST_PATH = "/dashboard/admin/danisman-hizmetleri";
 
 function getErrorMessage(error) {
   if (error instanceof ApiError) return error.message;
@@ -36,7 +39,7 @@ function getErrorMessage(error) {
 }
 
 export function ConsultantServicesManager() {
-  const [dialogState, setDialogState] = useState(null);
+  const router = useRouter();
   const [deleting, setDeleting] = useState(null);
   const deleteMutation = useDeleteConsultantService();
 
@@ -62,7 +65,7 @@ export function ConsultantServicesManager() {
   };
 
   return (
-    <div className="mx-auto w-full max-w-5xl flex-1 px-4 py-6">
+    <div className="w-full flex-1 px-4 py-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-xl font-semibold tracking-tight">
@@ -75,7 +78,7 @@ export function ConsultantServicesManager() {
         <Button
           size="lg"
           className="h-10"
-          onClick={() => setDialogState({ consultantService: null })}
+          onClick={() => router.push(`${LIST_PATH}/yeni`)}
         >
           <Plus className="size-4" />
           Yeni Atama
@@ -109,7 +112,7 @@ export function ConsultantServicesManager() {
             </p>
             <Button
               variant="outline"
-              onClick={() => setDialogState({ consultantService: null })}
+              onClick={() => router.push(`${LIST_PATH}/yeni`)}
             >
               <Plus className="size-4" />
               Yeni Atama
@@ -141,8 +144,8 @@ export function ConsultantServicesManager() {
                       <TableCell className="text-muted-foreground">
                         {item.serviceName}
                       </TableCell>
-                      <TableCell className="text-muted-foreground">
-                        {item.price}
+                      <TableCell className="whitespace-nowrap tabular-nums text-muted-foreground">
+                        {formatPrice(item.price) ?? "—"}
                       </TableCell>
                       <TableCell className="text-muted-foreground">
                         {item.duration} dk
@@ -159,7 +162,7 @@ export function ConsultantServicesManager() {
                             variant="ghost"
                             size="icon-sm"
                             onClick={() =>
-                              setDialogState({ consultantService: item })
+                              router.push(`${LIST_PATH}/${item.id}`)
                             }
                             aria-label={`${item.consultantName} - ${item.serviceName} düzenle`}
                           >
@@ -200,7 +203,7 @@ export function ConsultantServicesManager() {
                     <StatusBadge active={item.is_active} />
                   </div>
                   <div className="mt-2 flex flex-col gap-0.5 text-xs text-muted-foreground">
-                    <p>Fiyat: {item.price}</p>
+                    <p>Fiyat: {formatPrice(item.price) ?? "—"}</p>
                     <p>
                       Süre: {item.duration} dk · Mola: {item.break_duration} dk
                     </p>
@@ -210,9 +213,7 @@ export function ConsultantServicesManager() {
                       size="sm"
                       variant="outline"
                       className="h-9 flex-1"
-                      onClick={() =>
-                        setDialogState({ consultantService: item })
-                      }
+                      onClick={() => router.push(`${LIST_PATH}/${item.id}`)}
                     >
                       <Pencil className="size-3.5" />
                       Düzenle
@@ -233,17 +234,6 @@ export function ConsultantServicesManager() {
           </>
         )}
       </div>
-
-      <ConsultantServiceFormDialog
-        key={
-          dialogState ? (dialogState.consultantService?.id ?? "new") : "closed"
-        }
-        open={Boolean(dialogState)}
-        consultantService={dialogState?.consultantService ?? null}
-        onOpenChange={(open) => {
-          if (!open) setDialogState(null);
-        }}
-      />
 
       <AlertDialog
         open={Boolean(deleting)}

@@ -4,6 +4,7 @@ import { useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { LoaderCircle } from "lucide-react";
 import { useAuth } from "@/lib/auth-hooks";
+import { unauthenticatedRedirectPath } from "@/lib/auth";
 
 export function FullPageSpinner() {
   return (
@@ -18,7 +19,9 @@ export function RequireAuth({ children }) {
   const router = useRouter();
 
   useEffect(() => {
-    if (status === "unauthenticated") router.replace("/login");
+    if (status !== "unauthenticated") return;
+    // Kendi çıkışında dönüş adresi eklenmez (/login), aksi hâlde korunur.
+    router.replace(unauthenticatedRedirectPath());
   }, [status, router]);
 
   if (status === "loading") return <FullPageSpinner />;

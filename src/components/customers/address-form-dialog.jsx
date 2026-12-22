@@ -1,6 +1,7 @@
 "use client";
 
-import { Controller, useForm } from "react-hook-form";
+import { Controller, useForm, useWatch } from "react-hook-form";
+import { LoaderCircle } from "lucide-react";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { Button } from "@/components/ui/button";
@@ -8,6 +9,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { PhoneInput } from "@/components/phone-input";
+import { cleanAddressPhone } from "@/lib/addresses";
+import { TR_PROVINCES } from "@/lib/tr-locations";
 import {
   Dialog,
   DialogContent,
@@ -38,9 +41,9 @@ const addressFormSchema = z.object({
   postal_code: z.string(),
 });
 
-function toFormValues(address) {
+function toFormValues(address, defaultType = ADDRESS_TYPES.SHIPPING) {
   return {
-    address_type: address?.address_type ?? ADDRESS_TYPES.SHIPPING,
+    address_type: address?.address_type ?? defaultType,
     title: address?.title ?? "",
     first_name: address?.first_name ?? "",
     last_name: address?.last_name ?? "",
@@ -56,15 +59,40 @@ function toFormValues(address) {
   };
 }
 
-export function AddressFormDialog({ open, initialValues, onSave, onOpenChange }) {
+/**
+ * Adres ekleme/düzenleme penceresi (yönetici müşteri formu ve müşteri profili).
+ * `onSave(values, form)`: ikinci parametre ile çağıran taraf sunucu hatalarını
+ * `form.setError` ile alanlara yazabilir. `pending` kaydederken butonları kilitler.
+ */
+export function AddressFormDialog({
+  open,
+  initialValues,
+  onSave,
+  onOpenChange,
+  pending = false,
+  description,
+  defaultType,
+}) {
   const form = useForm({
     resolver: zodResolver(addressFormSchema),
-    defaultValues: toFormValues(initialValues),
+    defaultValues: toFormValues(initialValues, defaultType),
+  });
+  const addressType = useWatch({ control: form.control, name: "address_type" });
+  const isBilling =
+    addressType === ADDRESS_TYPES.BILLING || addressType === ADDRESS_TYPES.BOTH;
+
+  const submitAddress = form.handleSubmit((values) => {
+    onSave({ ...values, phone: cleanAddressPhone(values.phone) }, form);
   });
 
-  const onSubmit = form.handleSubmit((values) => {
-    onSave(values);
-  });
+  // P11-B02: diyalog portal'da açılsa da React olayları bileşen ağacında
+  // kabarır; yönetici müşteri formunun içindeyken submit dış formu da
+  // gönderiyordu. Olay burada durdurulur.
+  const onSubmit = (event) => {
+    event.preventDefault();
+    event.stopPropagation();
+    submitAddress(event);
+  };
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -72,9 +100,10 @@ export function AddressFormDialog({ open, initialValues, onSave, onOpenChange })
         <DialogHeader>
           <DialogTitle>{initialValues ? "Adresi Düzenle" : "Adres Ekle"}</DialogTitle>
           <DialogDescription>
-            {initialValues
-              ? "Müşteri adres bilgilerini güncelleyin"
-              : "Yeni adres bilgilerini girin"}
+            {description ??
+              (initialValues
+                ? "Müşteri adres bilgilerini güncelleyin"
+                : "Yeni adres bilgilerini girin")}
           </DialogDescription>
         </DialogHeader>
         <form onSubmit={onSubmit} className="grid grid-cols-1 gap-3 sm:grid-cols-2" noValidate>
@@ -117,6 +146,12 @@ export function AddressFormDialog({ open, initialValues, onSave, onOpenChange })
               {...form.register("last_name")}
             />
           </div>
+          {isBilling && (
+            <p className="rounded-lg bg-muted/60 px-3 py-2 text-xs text-muted-foreground sm:col-span-2">
+              Bireysel fatura için ad-soyad yeterlidir. Kurumsal fatura için
+              şirket adı, vergi numarası ve vergi dairesini doldurun.
+            </p>
+          )}
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="company_name">Şirket Adı</Label>
             <Input
@@ -173,10 +208,16 @@ export function AddressFormDialog({ open, initialValues, onSave, onOpenChange })
             <Input
               id="city"
               type="text"
+              list="tr-iller"
               placeholder="İstanbul"
               {...form.register("city")}
             />
           </div>
+          <datalist id="tr-iller">
+            {TR_PROVINCES.map((province) => (
+              <option key={province} value={province} />
+            ))}
+          </datalist>
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="district">İlçe</Label>
             <Input
@@ -205,17 +246,24 @@ export function AddressFormDialog({ open, initialValues, onSave, onOpenChange })
               {...form.register("postal_code")}
             />
           </div>
+          {form.formState.errors.root && (
+            <p className="text-sm text-destructive sm:col-span-2">
+              {form.formState.errors.root.message}
+            </p>
+          )}
           <DialogFooter className="sm:col-span-2">
             <Button
               type="button"
               variant="outline"
               onClick={() => onOpenChange(false)}
               className="h-10"
+              disabled={pending}
             >
               İptal
             </Button>
-            <Button type="submit" className="h-10">
-              {initialValues ? "Kaydet" : "Ekle"}
+            <Button type="submit" className="h-10" disabled={pending}>
+              {pending && <LoaderCircle className="size-4 animate-spin" />}
+              {pending ? "Kaydediliyor..." : initialValues ? "Kaydet" : "Ekle"}
             </Button>
           </DialogFooter>
         </form>

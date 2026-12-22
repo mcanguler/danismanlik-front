@@ -1,6 +1,11 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+
+@source "../components";
 
 @custom-variant dark (&:is(.dark *));
 
@@ -27,6 +32,9 @@
   --color-input: var(--input);
   --color-border: var(--border);
   --color-destructive: var(--destructive);
+  /* Site sayfalarındaki form hataları `text-error` kullanıyor; tanımsız olduğu
+     için hata metinleri kırmızı görünmüyordu. */
+  --color-error: var(--destructive);
   --color-accent-foreground: var(--accent-foreground);
   --color-accent: var(--accent);
   --color-muted-foreground: var(--muted-foreground);
@@ -241,5 +249,15 @@
     position: absolute;
     color: var(--muted-foreground);
     pointer-events: none;
+  }
+}
+/* P17-B06: Mobilde form alanları en az 16 px; daha küçük yazı iOS Safari'de
+   odaklanınca sayfayı yakınlaştırıyor ve okunması zor. Katmansız kural
+   olduğu için Tailwind yardımcı sınıflarının önüne geçer. */
+@media (max-width: 767.98px) {
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+  select,
+  textarea {
+    font-size: 16px;
   }
 }

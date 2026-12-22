@@ -1,5 +1,6 @@
 import {
   Briefcase,
+  Bell,
   Calendar,
   CalendarClock,
   CalendarDays,
@@ -11,17 +12,27 @@ import {
   CreditCard,
   FolderTree,
   GraduationCap,
+  HeartHandshake,
   Home,
   LayoutDashboard,
+  ListTree,
+  Mail,
+  MessageSquareQuote,
+  MessageSquareText,
+  Newspaper,
   Package,
+  PackageOpen,
   ReceiptText,
-  Settings,
+  Settings, ShoppingBag,
   ShoppingCart,
   Store,
   Tags,
+  Ticket,
   User,
   UserCog,
   Users,
+  FileText,
+  ScrollText,
 } from "lucide-react";
 import { ROLES, ROLE_HOME } from "./auth";
 
@@ -34,48 +45,166 @@ export const ROLE_SLUGS = {
 export const NAV = {
   [ROLES.ADMIN]: [
     { label: "Dashboard", href: "/dashboard/admin", icon: LayoutDashboard, bottom: true },
-    { label: "Randevular", href: "/appointments", icon: CalendarDays, bottom: true },
-    { label: "Danışmanlar", href: "/dashboard/admin/danismanlar", icon: UserCog },
-    { label: "Müşteriler", href: "/dashboard/admin/musteriler", icon: Users, bottom: true },
-    { label: "Hizmetler", href: "/dashboard/admin/hizmetler", icon: Briefcase },
     {
-      label: "Danışman Hizmetleri",
-      href: "/dashboard/admin/danisman-hizmetleri",
-      icon: CalendarClock,
+      label: "Müşteriler",
+      icon: Users,
+      children: [
+        {
+          label: "Tüm Müşteriler",
+          shortLabel: "Müşteriler",
+          href: "/dashboard/admin/musteriler",
+          icon: Users,
+          bottom: true,
+        },
+        {
+          label: "Paket Satın Alımları",
+          href: "/dashboard/admin/paket-satin-alimlari",
+          icon: ReceiptText,
+        },
+        {
+          label: "Danışan Yorumları",
+          href: "/dashboard/admin/yorumlar",
+          icon: MessageSquareQuote,
+        },
+      ],
     },
     {
-      label: "Çalışma Saatleri",
-      href: "/dashboard/admin/calisma-saatleri",
+      label: "Randevular & Takvim",
+      icon: Calendar,
+      children: [
+        {
+          label: "Randevular",
+          href: "/dashboard/admin/randevular",
+          icon: CalendarDays,
+          bottom: true,
+        },
+        { label: "Takvim", href: "/takvim", icon: Calendar },
+      ],
+    },
+    {
+      label: "Danışmanlar & Hizmetler",
+      icon: HeartHandshake,
+      children: [
+        {
+          label: "Danışmanlar",
+          href: "/dashboard/admin/danismanlar",
+          icon: UserCog,
+        },
+        { label: "Hizmetler", href: "/dashboard/admin/hizmetler", icon: Briefcase },
+        {
+          label: "Hizmet Kategorileri",
+          href: "/dashboard/admin/hizmet-kategorileri",
+          icon: Tags,
+        },
+        {
+          label: "Danışman Hizmetleri",
+          href: "/dashboard/admin/danisman-hizmetleri",
+          icon: CalendarClock,
+        },
+      ],
+    },
+    {
+      label: "Zaman Yönetimi",
       icon: Clock,
+      children: [
+        {
+          label: "Çalışma Saatleri",
+          href: "/dashboard/admin/calisma-saatleri",
+          icon: Clock,
+        },
+        { label: "Molalar", href: "/dashboard/admin/molalar", icon: Coffee },
+        {
+          label: "Kapalı Zamanlar",
+          href: "/dashboard/admin/bloklu-zamanlar",
+          icon: CalendarX,
+        },
+      ],
     },
-    { label: "Molalar", href: "/dashboard/admin/molalar", icon: Coffee },
     {
-      label: "Bloklu Zamanlar",
-      href: "/dashboard/admin/bloklu-zamanlar",
-      icon: CalendarX,
+      label: "Paketler",
+      icon: Package,
+      children: [
+        { label: "Tüm Paketler", href: "/dashboard/admin/paketler", icon: PackageOpen },
+        {
+          label: "Paket Kategorileri",
+          href: "/dashboard/admin/paket-kategorileri",
+          icon: FolderTree,
+        },
+      ],
     },
-    { label: "Hizmet Kategorileri", href: "/dashboard/admin/hizmet-kategorileri", icon: Tags },
     {
-      label: "Paket Kategorileri",
-      href: "/dashboard/admin/paket-kategorileri",
-      icon: FolderTree,
+      label: "Mağaza & Eğitim",
+      icon: Store,
+      children: [
+        { label: "Ürünler", href: "/dashboard/admin/urunler", icon: ShoppingBag },
+        {
+          label: "Ürün Kategorileri",
+          href: "/dashboard/admin/urun-kategorileri",
+          icon: Tags,
+        },
+        {
+          label: "Siparişler",
+          href: "/dashboard/admin/siparisler",
+          icon: ShoppingCart,
+        },
+        {
+          label: "Kuponlar",
+          href: "/dashboard/admin/kuponlar",
+          icon: Ticket,
+        },
+        {
+          label: "Sözleşmeler",
+          href: "/dashboard/admin/sozlesmeler",
+          icon: ScrollText,
+        },
+        { label: "Kurslar", href: "/dashboard/admin/kurslar", icon: GraduationCap },
+      ],
     },
-    { label: "Paketler", href: "/dashboard/admin/paketler", icon: Package },
-    {
-      label: "Paket Satın Alımları",
-      href: "/dashboard/admin/paket-satin-alimlari",
-      icon: ReceiptText,
-    },
-    { label: "Ürünler", href: "/dashboard/admin/urunler", icon: Package },
-    { label: "Siparişler", href: "/dashboard/admin/siparisler", icon: ShoppingCart },
-    { label: "Kurslar", href: "/dashboard/admin/kurslar", icon: GraduationCap },
     { label: "Ödemeler", href: "/dashboard/admin/odemeler", icon: CreditCard },
+    {
+      label: "İçerik & Topluluk",
+      icon: FileText,
+      children: [
+        { label: "Sayfalar", href: "/dashboard/admin/sayfalar", icon: FileText },
+        { label: "Menüler", href: "/dashboard/admin/menuler", icon: ListTree },
+        { label: "Blog", href: "/dashboard/admin/blog", icon: Newspaper },
+        {
+          label: "Blog Kategorileri",
+          href: "/dashboard/admin/blog-kategorileri",
+          icon: Tags,
+        },
+        {
+          label: "Blog Yorumları",
+          href: "/dashboard/admin/blog-yorumlari",
+          icon: MessageSquareText,
+        },
+        {
+          label: "İletişim Formları",
+          shortLabel: "İletişim",
+          href: "/dashboard/admin/iletisim-formlari",
+          icon: Mail,
+          bottom: true,
+        },
+        {
+          label: "Bildirim Şablonları",
+          href: "/dashboard/admin/bildirim-sablonlari",
+          icon: Bell,
+        },
+      ],
+    },
     { label: "Ayarlar", href: "/dashboard/admin/ayarlar", icon: Settings, bottom: true },
   ],
   [ROLES.CONSULTANT]: [
     { label: "Dashboard", href: "/dashboard/consultant", icon: LayoutDashboard, bottom: true },
-    { label: "Takvim", href: "/dashboard/consultant/takvim", icon: Calendar, bottom: true },
-    { label: "Randevular", href: "/appointments", icon: CalendarDays, bottom: true },
+    { label: "Takvim", href: "/takvim", icon: Calendar, bottom: true },
+    {
+      label: "Randevular",
+      href: "/dashboard/consultant/randevular",
+      icon: CalendarDays,
+      bottom: true,
+      // P05-B08: onay bekleyen randevu sayısı rozeti (app-shell hesaplar)
+      badge: "pendingAppointments",
+    },
     { label: "Çalışma Saatleri", href: "/dashboard/consultant/calisma-saatleri", icon: Clock },
     { label: "Molalar", href: "/dashboard/consultant/molalar", icon: Coffee },
     { label: "Kapalı Zamanlar", href: "/dashboard/consultant/kapali-zamanlar", icon: CalendarOff },
@@ -92,6 +221,7 @@ export const NAV = {
     },
     {
       label: "Randevular & Takvim",
+      shortLabel: "Randevular",
       href: "/appointments",
       icon: CalendarDays,
       bottom: true,
@@ -101,11 +231,12 @@ export const NAV = {
       href: "/dashboard/customer/paketlerim",
       icon: Package,
     },
-    { label: "Mağaza", href: "/dashboard/customer/magaza", icon: Store, bottom: true },
+    { label: "Mağaza", href: "/urunler", icon: Store, bottom: true },
     { label: "Siparişlerim", href: "/dashboard/customer/siparislerim", icon: ShoppingCart },
-    { label: "Kurslarım", href: "/dashboard/customer/kurslarim", icon: GraduationCap },
+    { label: "Eğitimlerim", href: "/dashboard/egitimlerim", icon: GraduationCap },
     {
       label: "Profilim & Bilgilerim",
+      shortLabel: "Profilim",
       href: "/dashboard/customer/profil",
       icon: User,
       bottom: true,
@@ -113,16 +244,24 @@ export const NAV = {
   ],
 };
 
+export function flattenNavItems(items) {
+  return items.flatMap((item) => (item.children ? item.children : [item]));
+}
+
 export function getNav(role) {
   return NAV[role] ?? [];
 }
 
 export function getBottomNav(role) {
-  return getNav(role).filter((item) => item.bottom);
+  return flattenNavItems(getNav(role)).filter((item) => item.bottom);
 }
 
 export function findModule(role, moduleSlug) {
   const base = ROLE_HOME[role];
   if (!base) return null;
-  return getNav(role).find((item) => item.href === `${base}/${moduleSlug}`) ?? null;
+  return (
+    flattenNavItems(getNav(role)).find(
+      (item) => item.href === `${base}/${moduleSlug}`
+    ) ?? null
+  );
 }

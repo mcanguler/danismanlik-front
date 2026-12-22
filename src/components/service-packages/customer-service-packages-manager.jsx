@@ -5,8 +5,10 @@ import {
   CircleAlert,
   LoaderCircle,
   ReceiptText,
+  Search,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { StatusBadge } from "@/components/ui/status-badge";
 import {
   Table,
@@ -19,6 +21,7 @@ import {
 import {
   PURCHASE_STATUS_BADGE_CLASSES,
   PURCHASE_STATUS_LABELS,
+  purchaseIsLowBalance,
   useCustomerServicePackagesQuery,
 } from "@/lib/service-packages";
 import { formatDateTr, formatDateTimeTr, formatPrice } from "@/lib/format";
@@ -38,16 +41,61 @@ function PurchaseStatusBadge({ status }) {
   );
 }
 
+function LowBalanceBadge({ purchase }) {
+  if (!purchaseIsLowBalance(purchase)) return null;
+  return (
+    <span
+      className="mt-0.5 inline-flex items-center rounded-full bg-amber-500/10 px-2 py-0.5 text-xs font-medium text-amber-700 dark:text-amber-400"
+      data-testid="package-low-balance"
+    >
+      Son 1 seans
+    </span>
+  );
+}
+
+// Backend sipariş bağını (order_id / order_no) gönderiyorsa gösterilir.
+function OrderLink({ purchase }) {
+  if (!Object.prototype.hasOwnProperty.call(purchase, "order_id")) return null;
+  if (!purchase.order_id) {
+    return (
+      <span className="block text-xs text-amber-700 dark:text-amber-400">
+        Siparişsiz
+      </span>
+    );
+  }
+  return (
+    <span className="block text-xs">
+      Sipariş: {purchase.order_no ?? purchase.order?.order_no ?? `#${purchase.order_id}`}
+    </span>
+  );
+}
+
 export function CustomerServicePackagesManager() {
   const query = useCustomerServicePackagesQuery();
   const [statusFilter, setStatusFilter] = useState("");
+  const [search, setSearch] = useState("");
+  const term = search.trim().toLocaleLowerCase("tr");
 
-  const purchases = (query.data ?? []).filter((purchase) =>
-    statusFilter ? purchase.status === statusFilter : true
-  );
+  const purchases = (query.data ?? [])
+    .filter((purchase) =>
+      statusFilter ? purchase.status === statusFilter : true
+    )
+    .filter((purchase) => {
+      if (!term) return true;
+      const haystack = [
+        purchase.customer?.name,
+        purchase.customer?.email,
+        purchase.customer?.phone,
+        purchase.package?.name,
+      ]
+        .filter(Boolean)
+        .join(" ")
+        .toLocaleLowerCase("tr");
+      return haystack.includes(term);
+    });
 
   return (
-    <div className="mx-auto w-full max-w-5xl flex-1 px-4 py-6">
+    <div className="w-full flex-1 px-4 py-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-xl font-semibold tracking-tight">
@@ -56,6 +104,18 @@ export function CustomerServicePackagesManager() {
           <p className="mt-0.5 text-sm text-muted-foreground">
             {query.isSuccess ? `${purchases.length} satın alım` : "Müşteri paket satın alımları"}
           </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+        <div className="relative">
+          <Search className="absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
+          <Input
+            aria-label="Müşteri veya paket ara"
+            className="h-10 w-56 pl-8"
+            onChange={(event) => setSearch(event.target.value)}
+            placeholder="Müşteri veya paket ara"
+            type="search"
+            value={search}
+          />
         </div>
         <select
           className="h-10 rounded-lg border border-input bg-transparent px-3 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 dark:bg-input/30"
@@ -70,6 +130,7 @@ export function CustomerServicePackagesManager() {
             </option>
           ))}
         </select>
+        </div>
       </div>
 
       <div className="mt-4">
@@ -128,7 +189,12 @@ export function CustomerServicePackagesManager() {
                       <TableCell className="text-muted-foreground">
                         {purchase.package?.category?.name || "—"}
                       </TableCell>
-                      <TableCell>{formatPrice(purchase.price) ?? "—"}</TableCell>
+                      <TableCell>
+                        {formatPrice(purchase.price) ?? "—"}
+                        <span className="text-muted-foreground">
+                          <OrderLink purchase={purchase} />
+                        </span>
+                      </TableCell>
                       <TableCell className="text-muted-foreground">
                         {formatDateTimeTr(purchase.purchasedAt)}
                         {purchase.expiresAt && (
@@ -142,6 +208,7 @@ export function CustomerServicePackagesManager() {
                         <span className="block text-xs">
                           Kalan: {purchase.remainingQuantity}
                         </span>
+                        <LowBalanceBadge purchase={purchase} />
                       </TableCell>
                       <TableCell className="pr-4">
                         <PurchaseStatusBadge status={purchase.status} />
@@ -179,6 +246,8 @@ export function CustomerServicePackagesManager() {
                       Kullanım: {purchase.usedQuantity}/{purchase.totalQuantity} ·
                       Kalan: {purchase.remainingQuantity}
                     </span>
+                    <OrderLink purchase={purchase} />
+                    <LowBalanceBadge purchase={purchase} />
                   </div>
                 </div>
               ))}

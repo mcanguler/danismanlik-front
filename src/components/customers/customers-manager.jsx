@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import {
   CircleAlert,
   Eye,
@@ -9,10 +10,13 @@ import {
   Pencil,
   Phone as PhoneIcon,
   Plus,
+  Search,
   Trash2,
   Users,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Switch } from "@/components/ui/switch";
+import { StatusBadge } from "@/components/ui/status-badge";
 import {
   Table,
   TableBody,
@@ -34,12 +38,13 @@ import {
 import { ApiError } from "@/lib/api";
 import { toast } from "@/components/ui/toast";
 import {
-  useCustomerQuery,
-  useCustomersQuery,
+  useCustomersPageQuery,
   useDeleteCustomer,
+  useUpdateCustomerStatus,
 } from "@/lib/customers";
-import { CustomerFormDialog } from "@/components/customers/customer-form-dialog";
-import { CustomerDetailDialog } from "@/components/customers/customer-detail-dialog";
+import { useUrlFilters } from "@/lib/use-url-filters";
+
+const LIST_PATH = "/dashboard/admin/musteriler";
 
 function getErrorMessage(error) {
   if (error instanceof ApiError) return error.message;
@@ -47,51 +52,162 @@ function getErrorMessage(error) {
 }
 
 export function CustomersManager() {
-  const [view, setView] = useState(null);
+  const router = useRouter();
   const [deleting, setDeleting] = useState(null);
+  // Silme engellendiğinde (ör. siparişi olan müşteri) pencerede gösterilecek neden.
+  const [deleteBlocked, setDeleteBlocked] = useState(null);
+  const [statusPendingId, setStatusPendingId] = useState(null);
   const deleteMutation = useDeleteCustomer();
+  const statusMutation = useUpdateCustomerStatus();
 
-  const customerId = view?.mode && view.mode !== "create" ? view.id : null;
-  const detailQuery = useCustomerQuery(customerId);
+  // P11-B03: arama, durum filtresi ve sayfalama (URL ile eşlenir).
+  const [filters, setFilters] = useUrlFilters({ page: 1, search: "", status: "" });
+  const { page, search, status } = filters;
+  const [searchInput, setSearchInput] = useState(search);
+  // URL'den sonradan okunan arama (ör. istemci geçişi) kutuya da yansısın;
+  // aksi hâlde gecikmeli eşitleme boş kutu değeriyle aramayı siler.
+  const [syncedSearch, setSyncedSearch] = useState(search);
+  if (search !== syncedSearch) {
+    setSyncedSearch(search);
+    if (search !== searchInput.trim()) setSearchInput(search);
+  }
 
-  const query = useCustomersQuery();
-  const customers = query.data ?? [];
+  useEffect(() => {
+    const value = searchInput.trim();
+    if (value === search) return undefined;
+    const timer = setTimeout(
+      () => setFilters((current) => ({ ...current, search: value, page: 1 })),
+      300
+    );
+    return () => clearTimeout(timer);
+  }, [searchInput, search, setFilters]);
+
+  const query = useCustomersPageQuery({
+    page,
+    ...(search ? { search } : {}),
+    ...(status ? { status } : {}),
+  });
+  const customers = query.data?.items ?? [];
+  const meta = query.data?.meta;
+  const filtered = Boolean(search || status);
+  const setPage = (next) =>
+    setFilters((current) => ({ ...current, page: next }));
+
+  const closeDeleteDialog = () => {
+    setDeleting(null);
+    setDeleteBlocked(null);
+  };
 
   const handleDelete = () => {
     if (!deleting) return;
     deleteMutation.mutate(deleting.id, {
       onSuccess: () => {
         toast.add({ title: "Müşteri silindi", type: "success" });
-        setDeleting(null);
+        closeDeleteDialog();
       },
       onError: (error) => {
+        // 422: silme iş kuralı gereği engellendi; pencere açık kalır ve
+        // pasif yapma seçeneği sunulur.
+        if (error instanceof ApiError && error.status === 422) {
+          const reason = error.errors?.customer;
+          setDeleteBlocked(
+            (Array.isArray(reason) ? reason[0] : reason) || getErrorMessage(error)
+          );
+          return;
+        }
         toast.add({
           title: "Silme başarısız",
           description: getErrorMessage(error),
           type: "error",
         });
-        setDeleting(null);
+        closeDeleteDialog();
       },
     });
   };
 
+  const changeStatus = (customer, isActive, { onDone } = {}) => {
+    setStatusPendingId(customer.id);
+    statusMutation.mutate(
+      { id: customer.id, isActive },
+      {
+        onSuccess: () => {
+          toast.add({
+            title: isActive ? "Müşteri aktif yapıldı" : "Müşteri pasif yapıldı",
+            description: isActive
+              ? undefined
+              : "Müşteri artık giriş yapamaz; açık oturumları kapatıldı.",
+            type: "success",
+          });
+          onDone?.();
+        },
+        onError: (error) =>
+          toast.add({
+            title: "Durum güncellenemedi",
+            description: getErrorMessage(error),
+            type: "error",
+          }),
+        onSettled: () => setStatusPendingId(null),
+      }
+    );
+  };
+
   return (
-    <div className="mx-auto w-full max-w-5xl flex-1 px-4 py-6">
+    <div className="w-full flex-1 px-4 py-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-xl font-semibold tracking-tight">Müşteriler</h1>
           <p className="mt-0.5 text-sm text-muted-foreground">
-            {customers.length} müşteri
+            {meta ? `${meta.total} müşteri` : "Tüm müşteriler"}
+            {filtered && meta ? " (filtreli)" : ""}
           </p>
         </div>
         <Button
           size="lg"
           className="h-10"
-          onClick={() => setView({ mode: "create" })}
+          onClick={() => router.push(`${LIST_PATH}/yeni`)}
         >
           <Plus className="size-4" />
           Yeni Müşteri
         </Button>
+      </div>
+
+      <div className="mt-4 flex flex-wrap items-center gap-2">
+        <div className="relative">
+          <Search className="absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
+          <input
+            aria-label="Müşteri ara"
+            className="h-9 w-64 max-w-full rounded-lg border border-input bg-transparent pl-8 pr-3 text-sm outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 dark:bg-input/30"
+            onChange={(event) => setSearchInput(event.target.value)}
+            placeholder="Ad, telefon veya e-posta ara"
+            type="search"
+            value={searchInput}
+          />
+        </div>
+        <select
+          aria-label="Durum"
+          className="h-9 rounded-lg border border-input bg-transparent px-2.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 dark:bg-input/30"
+          onChange={(event) =>
+            setFilters((current) => ({ ...current, status: event.target.value, page: 1 }))
+          }
+          value={status}
+        >
+          <option value="">Tüm durumlar</option>
+          <option value="active">Aktif</option>
+          <option value="inactive">Pasif</option>
+        </select>
+        {filtered && (
+          <Button
+            onClick={() => {
+              setSearchInput("");
+              setFilters({ page: 1, search: "", status: "" });
+            }}
+            size="sm"
+            type="button"
+            variant="ghost"
+          >
+            Filtreleri temizle
+          </Button>
+        )}
       </div>
 
       <div className="mt-4">
@@ -113,14 +229,24 @@ export function CustomersManager() {
           </div>
         )}
 
-        {query.isSuccess && customers.length === 0 && (
+        {query.isSuccess && customers.length === 0 && filtered && (
+          <div className="flex flex-col items-center gap-3 rounded-xl border px-4 py-14 text-center">
+            <Search className="size-8 text-muted-foreground" />
+            <p className="text-sm font-medium">Sonuç bulunamadı</p>
+            <p className="text-sm text-muted-foreground">
+              Aramanızı ya da durum filtresini değiştirin.
+            </p>
+          </div>
+        )}
+
+        {query.isSuccess && customers.length === 0 && !filtered && (
           <div className="flex flex-col items-center gap-3 rounded-xl border px-4 py-14 text-center">
             <Users className="size-8 text-muted-foreground" />
             <p className="text-sm font-medium">Henüz müşteri yok</p>
             <p className="text-sm text-muted-foreground">
               İlk müşteriyi ekleyerek başlayın
             </p>
-            <Button variant="outline" onClick={() => setView({ mode: "create" })}>
+            <Button variant="outline" onClick={() => router.push(`${LIST_PATH}/yeni`)}>
               <Plus className="size-4" />
               Yeni Müşteri
             </Button>
@@ -137,14 +263,20 @@ export function CustomersManager() {
                     <TableHead>Telefon</TableHead>
                     <TableHead>E-posta</TableHead>
                     <TableHead>Adres</TableHead>
+                    <TableHead>Durum</TableHead>
                     <TableHead className="pr-4 text-right">İşlemler</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
                   {customers.map((item) => (
-                    <TableRow key={item.id}>
+                    <TableRow
+                      className={item.is_active ? undefined : "bg-muted/40"}
+                      key={item.id}
+                    >
                       <TableCell className="pl-4 font-medium">
-                        {item.name}
+                        <span className={item.is_active ? undefined : "text-muted-foreground"}>
+                          {item.name}
+                        </span>
                       </TableCell>
                       <TableCell className="text-muted-foreground">
                         {item.phone || "—"}
@@ -157,13 +289,24 @@ export function CustomersManager() {
                           {item.addressesCount}
                         </span>
                       </TableCell>
+                      <TableCell>
+                        <div className="flex items-center gap-2">
+                          <Switch
+                            aria-label={`${item.name} ${item.is_active ? "pasif yap" : "aktif yap"}`}
+                            checked={item.is_active}
+                            disabled={statusPendingId === item.id}
+                            onCheckedChange={(checked) => changeStatus(item, checked)}
+                          />
+                          <StatusBadge active={item.is_active} />
+                        </div>
+                      </TableCell>
                       <TableCell className="pr-4">
                         <div className="flex items-center justify-end gap-1">
                           <Button
                             variant="ghost"
                             size="icon-sm"
                             onClick={() =>
-                              setView({ mode: "detail", id: item.id })
+                              router.push(`${LIST_PATH}/${item.id}`)
                             }
                             aria-label={`${item.name} detayı`}
                           >
@@ -173,7 +316,7 @@ export function CustomersManager() {
                             variant="ghost"
                             size="icon-sm"
                             onClick={() =>
-                              setView({ mode: "edit", id: item.id })
+                              router.push(`${LIST_PATH}/${item.id}/duzenle`)
                             }
                             aria-label={`${item.name} düzenle`}
                           >
@@ -215,12 +358,24 @@ export function CustomersManager() {
                       {item.addressesCount} adres
                     </span>
                   </div>
+                  <div className="mt-3 flex items-center justify-between gap-3 rounded-lg bg-muted/40 px-3 py-2">
+                    <div className="flex items-center gap-2 text-sm">
+                      <span className="text-muted-foreground">Durum</span>
+                      <StatusBadge active={item.is_active} />
+                    </div>
+                    <Switch
+                      aria-label={`${item.name} ${item.is_active ? "pasif yap" : "aktif yap"}`}
+                      checked={item.is_active}
+                      disabled={statusPendingId === item.id}
+                      onCheckedChange={(checked) => changeStatus(item, checked)}
+                    />
+                  </div>
                   <div className="mt-3 flex items-center gap-2">
                     <Button
                       size="sm"
                       variant="outline"
                       className="h-9 flex-1"
-                      onClick={() => setView({ mode: "detail", id: item.id })}
+                      onClick={() => router.push(`${LIST_PATH}/${item.id}`)}
                     >
                       <Eye className="size-3.5" />
                       Detay
@@ -229,7 +384,9 @@ export function CustomersManager() {
                       size="sm"
                       variant="outline"
                       className="h-9 flex-1"
-                      onClick={() => setView({ mode: "edit", id: item.id })}
+                      onClick={() =>
+                        router.push(`${LIST_PATH}/${item.id}/duzenle`)
+                      }
                     >
                       <Pencil className="size-3.5" />
                       Düzenle
@@ -247,61 +404,89 @@ export function CustomersManager() {
                 </div>
               ))}
             </div>
+
+            {meta && meta.lastPage > 1 && (
+              <div className="mt-4 flex items-center justify-center gap-3">
+                <Button
+                  disabled={meta.currentPage <= 1}
+                  onClick={() => setPage(meta.currentPage - 1)}
+                  size="sm"
+                  variant="outline"
+                >
+                  Önceki
+                </Button>
+                <span className="text-sm text-muted-foreground">
+                  Sayfa {meta.currentPage} / {meta.lastPage}
+                </span>
+                <Button
+                  disabled={meta.currentPage >= meta.lastPage}
+                  onClick={() => setPage(meta.currentPage + 1)}
+                  size="sm"
+                  variant="outline"
+                >
+                  Sonraki
+                </Button>
+              </div>
+            )}
           </>
         )}
       </div>
 
-      <CustomerFormDialog
-        key={view ? (view.id ?? "new") : "closed"}
-        open={Boolean(view && (view.mode === "create" || view.mode === "edit"))}
-        mode={view?.mode === "edit" ? "edit" : "create"}
-        customer={view?.mode === "edit" ? (detailQuery.data ?? null) : null}
-        loading={view?.mode === "edit" && detailQuery.isPending}
-        error={view?.mode === "edit" ? detailQuery.error : null}
-        onRetry={() => detailQuery.refetch()}
-        onOpenChange={(open) => {
-          if (!open) setView(null);
-        }}
-      />
-
-      <CustomerDetailDialog
-        open={Boolean(view?.mode === "detail")}
-        customer={view?.mode === "detail" ? (detailQuery.data ?? null) : null}
-        loading={view?.mode === "detail" && detailQuery.isPending}
-        error={view?.mode === "detail" ? detailQuery.error : null}
-        onRetry={() => detailQuery.refetch()}
-        onOpenChange={(open) => {
-          if (!open) setView(null);
-        }}
-      />
-
       <AlertDialog
         open={Boolean(deleting)}
         onOpenChange={(open) => {
-          if (!open) setDeleting(null);
+          if (!open) closeDeleteDialog();
         }}
       >
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Müşteriyi sil</AlertDialogTitle>
+            <AlertDialogTitle>
+              {deleteBlocked ? "Müşteri silinemiyor" : "Müşteriyi sil"}
+            </AlertDialogTitle>
             <AlertDialogDescription>
-              &quot;{deleting?.name ?? ""}&quot; silinecek. Bu işlem geri
-              alınamaz.
+              {deleteBlocked ? (
+                deleteBlocked
+              ) : (
+                <>
+                  &quot;{deleting?.name ?? ""}&quot; ve müşteriye ait randevu,
+                  adres ve paket kayıtları kalıcı olarak silinecek. Bu işlem
+                  geri alınamaz. Müşteriyi yalnızca engellemek istiyorsanız
+                  pasif yapmanız önerilir.
+                </>
+              )}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel className="h-10">Vazgeç</AlertDialogCancel>
-            <AlertDialogAction
-              variant="destructive"
-              className="h-10"
-              onClick={handleDelete}
-              disabled={deleteMutation.isPending}
-            >
-              {deleteMutation.isPending && (
-                <LoaderCircle className="size-4 animate-spin" />
-              )}
-              {deleteMutation.isPending ? "Siliniyor..." : "Sil"}
-            </AlertDialogAction>
+            {deleting?.is_active && (
+              <Button
+                className="h-10"
+                disabled={statusPendingId === deleting?.id || deleteMutation.isPending}
+                onClick={() =>
+                  changeStatus(deleting, false, { onDone: closeDeleteDialog })
+                }
+                type="button"
+                variant={deleteBlocked ? "default" : "outline"}
+              >
+                {statusPendingId === deleting?.id && (
+                  <LoaderCircle className="size-4 animate-spin" />
+                )}
+                Pasif Yap
+              </Button>
+            )}
+            {!deleteBlocked && (
+              <AlertDialogAction
+                variant="destructive"
+                className="h-10"
+                onClick={handleDelete}
+                disabled={deleteMutation.isPending}
+              >
+                {deleteMutation.isPending && (
+                  <LoaderCircle className="size-4 animate-spin" />
+                )}
+                {deleteMutation.isPending ? "Siliniyor..." : "Sil"}
+              </AlertDialogAction>
+            )}
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>

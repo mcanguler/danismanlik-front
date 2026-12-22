@@ -15,6 +15,7 @@ import { PackageUsageHistory } from "@/components/service-packages/package-usage
 import {
   PURCHASE_STATUS_BADGE_CLASSES,
   PURCHASE_STATUS_LABELS,
+  PURCHASE_STATUSES,
   packageIsUsable,
   useMyServicePackageQuery,
 } from "@/lib/service-packages";
@@ -51,7 +52,7 @@ export function MyServicePackageDetail({ id }) {
 
   if (query.isPending) {
     return (
-      <div className="mx-auto w-full max-w-3xl flex-1 px-4 py-6">
+      <div className="w-full flex-1 px-4 py-6">
         <div className="flex justify-center py-16">
           <LoaderCircle className="size-6 animate-spin text-muted-foreground" />
         </div>
@@ -62,7 +63,7 @@ export function MyServicePackageDetail({ id }) {
   if (query.isError) {
     const isNotFound = query.error?.status === 404;
     return (
-      <div className="mx-auto w-full max-w-3xl flex-1 px-4 py-6">
+      <div className="w-full flex-1 px-4 py-6">
         <div className="flex flex-col items-center gap-3 rounded-xl border px-4 py-14 text-center">
           <CircleAlert className="size-8 text-muted-foreground" />
           <p className="text-sm font-medium">
@@ -85,9 +86,18 @@ export function MyServicePackageDetail({ id }) {
   const used = purchase.usedQuantity ?? 0;
   const remaining = purchase.remainingQuantity ?? 0;
   const percent = total > 0 ? Math.min(100, Math.round((used / total) * 100)) : 0;
+  const usable = packageIsUsable(purchase) && remaining > 0;
+  const completed =
+    purchase.status === PURCHASE_STATUSES.COMPLETED ||
+    (purchase.status === PURCHASE_STATUSES.ACTIVE && total > 0 && remaining <= 0);
+  const expired =
+    purchase.status === PURCHASE_STATUSES.EXPIRED ||
+    (purchase.status === PURCHASE_STATUSES.ACTIVE &&
+      Boolean(purchase.expiresAt) &&
+      !packageIsUsable(purchase));
 
   return (
-    <div className="mx-auto w-full max-w-3xl flex-1 px-4 py-6">
+    <div className="w-full flex-1 px-4 py-6">
       <div className="mb-4">
         <Link
           className="text-sm text-muted-foreground hover:text-foreground"
@@ -156,11 +166,50 @@ export function MyServicePackageDetail({ id }) {
               </div>
             </div>
             <Progress className="mt-4 h-2" value={percent} />
-            {packageIsUsable(purchase) && (
+            {usable && (
               <p className="mt-3 flex items-center gap-1.5 text-xs text-emerald-600 dark:text-emerald-400">
                 <Clock className="size-3.5" />
                 Paketiniz aktif; randevu alırken &quot;Paketten Kullan&quot;
                 seçebilirsiniz.
+              </p>
+            )}
+            {usable && remaining === 1 && (
+              <p
+                className="mt-2 text-xs font-medium text-amber-700 dark:text-amber-400"
+                data-testid="package-low-balance"
+              >
+                Bu pakette son 1 seans hakkınız kaldı.
+              </p>
+            )}
+            {completed && !expired && (
+              <div
+                className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg bg-muted/50 px-3 py-2"
+                data-testid="package-completed"
+              >
+                <p className="text-xs text-muted-foreground">
+                  Bu paketteki tüm seanslar kullanıldı. Yeni seanslar için
+                  paketlerimizi inceleyebilirsiniz.
+                </p>
+                <Button
+                  className="h-8"
+                  render={<Link href="/paketler" />}
+                  size="sm"
+                  variant="outline"
+                >
+                  Paketleri İncele
+                </Button>
+              </div>
+            )}
+            {expired && (
+              <p
+                className="mt-3 text-xs text-amber-700 dark:text-amber-400"
+                data-testid="package-expired"
+              >
+                Paketinizin geçerlilik süresi
+                {purchase.expiresAt
+                  ? ` ${formatDateTr(purchase.expiresAt)} tarihinde`
+                  : ""}{" "}
+                doldu; kalan seans hakları kullanılamaz.
               </p>
             )}
           </CardContent>

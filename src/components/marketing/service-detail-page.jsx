@@ -9,6 +9,7 @@ import {
   Headset,
   Info,
   Lock,
+  MessageCircle,
   MonitorSmartphone,
   RefreshCw,
   ShieldCheck,
@@ -25,8 +26,10 @@ import {
 import { formatPrice } from "@/lib/format";
 import { ServicesPageShell } from "@/components/marketing/services-page";
 import { ServiceBookingWizard } from "@/components/marketing/service-booking-wizard";
+import { useContactInfo } from "@/lib/contact";
 
 function TrustBadges() {
+  const contact = useContactInfo();
   const badges = [
     {
       icon: ShieldCheck,
@@ -49,8 +52,7 @@ function TrustBadges() {
     {
       icon: Headset,
       title: "Canlı Danışan Destek",
-      description:
-        "Sorularınız için WhatsApp destek hattımız (+90 506 115 10 10) randevunuz boyunca yanınızda.",
+      description: `Sorularınız için WhatsApp destek hattımız (${contact.phone}) randevunuz boyunca yanınızda.`,
     },
   ];
   return (
@@ -93,24 +95,93 @@ function ServiceMedia({ src, alt }) {
         </div>
       )}
       <div className="absolute inset-0 bg-gradient-to-t from-primary/30 via-transparent to-transparent pointer-events-none" />
-      <div className="absolute bottom-4 left-4 bg-canvas-pure/95 backdrop-blur-md px-4 py-2.5 rounded-xl shadow-md flex items-center gap-3">
-        <span className="w-2.5 h-2.5 rounded-full bg-emerald-600 animate-pulse" />
-        <div className="flex flex-col">
-          <span className="font-label-sm text-label-sm uppercase tracking-wider text-secondary">
-            Canlı Birebir
-          </span>
-          <span className="font-label-md text-label-md text-primary font-semibold">
-            Aktif Randevu Takvimi
-          </span>
-        </div>
-      </div>
+      {/*<div className="absolute bottom-4 left-4 bg-canvas-pure/95 backdrop-blur-md px-4 py-2.5 rounded-xl shadow-md flex items-center gap-3">*/}
+      {/*  <span className="w-2.5 h-2.5 rounded-full bg-emerald-600 animate-pulse" />*/}
+      {/*  <div className="flex flex-col">*/}
+      {/*    <span className="font-label-sm text-label-sm uppercase tracking-wider text-secondary">*/}
+      {/*      Canlı Birebir*/}
+      {/*    </span>*/}
+      {/*    <span className="font-label-md text-label-md text-primary font-semibold">*/}
+      {/*      Aktif Randevu Takvimi*/}
+      {/*    </span>*/}
+      {/*  </div>*/}
+      {/*</div>*/}
     </div>
   );
 }
 
-export function ServiceDetailPage({ categorySlug, serviceSlug }) {
-  const categoriesQuery = usePublicServiceCategoriesQuery();
-  const servicesQuery = usePublicServicesQuery();
+function NoConsultantCard() {
+  return (
+    <section className="w-full bg-canvas-pure rounded-2xl shadow-[0_8px_30px_rgba(92,29,36,0.04)] border border-border-delicate px-6 py-12 sm:py-14 flex flex-col items-center text-center gap-4">
+      <div className="w-12 h-12 rounded-full bg-blush-surface text-primary-container flex items-center justify-center">
+        <Info className="size-6" />
+      </div>
+      <h2 className="font-title-lg text-title-lg text-primary font-semibold">
+        Bu hizmet için şu anda uygun danışman bulunmuyor.
+      </h2>
+      <p className="max-w-md font-body-md text-body-md text-on-surface-variant">
+        Uygun bir danışman atandığında randevu takvimi burada açılacak. Bilgi
+        almak için bizimle iletişime geçebilir ya da diğer seanslarımıza göz
+        atabilirsiniz.
+      </p>
+      <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
+        <Link
+          className="inline-flex items-center justify-center gap-2 px-6 py-3 rounded-xl bg-primary-container text-on-primary font-label-lg text-label-lg shadow-md hover:bg-burgundy-light transition-all"
+          href="/iletisim"
+        >
+          <MessageCircle className="size-4" />
+          İletişime Geçin
+        </Link>
+        <Link
+          className="inline-flex items-center justify-center gap-2 px-6 py-3 rounded-xl bg-surface-container text-on-surface font-label-lg text-label-lg hover:bg-surface-container-high transition-colors"
+          href="/hizmetler"
+        >
+          Diğer Seanslar
+        </Link>
+      </div>
+    </section>
+  );
+}
+
+function OfferingsErrorCard({ onRetry }) {
+  return (
+    <section className="w-full flex flex-col items-center gap-3 rounded-2xl border border-destructive/20 bg-destructive/5 px-4 py-10 text-center">
+      <Info className="size-6 text-destructive" />
+      <p className="font-body-md text-body-md text-on-surface-variant">
+        Danışman bilgileri yüklenemedi. Lütfen tekrar deneyin.
+      </p>
+      <button
+        className="inline-flex items-center gap-2 px-6 py-2.5 rounded-xl bg-primary-container text-on-primary font-label-md text-label-md shadow-md hover:bg-burgundy-light transition-all"
+        onClick={onRetry}
+        type="button"
+      >
+        Tekrar Dene
+      </button>
+    </section>
+  );
+}
+
+function matchesConsultant(item, key) {
+  if (!key) return false;
+  return (
+    String(item.consultant.slug ?? "") === String(key) ||
+    String(item.consultant.id) === String(key)
+  );
+}
+
+export function ServiceDetailPage({
+  categorySlug,
+  serviceSlug,
+  preferredConsultant = null,
+  initialCategories = [],
+  initialServices = [],
+}) {
+  const categoriesQuery = usePublicServiceCategoriesQuery({}, {
+    initialData: initialCategories.length > 0 ? initialCategories : undefined,
+  });
+  const servicesQuery = usePublicServicesQuery({}, {
+    initialData: initialServices.length > 0 ? initialServices : undefined,
+  });
 
   const category = useMemo(
     () =>
@@ -134,12 +205,15 @@ export function ServiceDetailPage({ categorySlug, serviceSlug }) {
     service ? service.id : undefined
   );
   const offerings = offeringsQuery.data ?? [];
-  const singleOffering = offerings.length === 1 ? offerings[0] : null;
+  const preferredOffering =
+    offerings.find((item) => matchesConsultant(item, preferredConsultant)) ??
+    null;
+  // Tek danışman varsa ya da ?danisman= ile danışman seçilmişse fiyatı göster.
+  const singleOffering =
+    offerings.length === 1 ? offerings[0] : preferredOffering;
+  const noConsultant = offeringsQuery.isSuccess && offerings.length === 0;
 
-  const description =
-    service?.seo_description?.trim() ||
-    service?.description?.trim() ||
-    "Uzmanınız Sümeyra Aydın ile birebir gerçekleşen, tamamen size özel hazırlanan dönüşüm seansı.";
+  const description = service?.description?.trim()
 
   return (
     <ServicesPageShell>
@@ -244,22 +318,16 @@ export function ServiceDetailPage({ categorySlug, serviceSlug }) {
                         Fiyat, seçeceğiniz danışmana göre belirlenir.
                       </span>
                     ) : null}
-                    <span className="ml-0 px-2.5 py-0.5 rounded-full bg-tertiary-fixed text-on-tertiary-fixed font-label-sm text-label-sm font-semibold">
-                      Kişiye Özel
-                    </span>
+                    {offerings.length > 0 && (
+                      <span className="ml-0 px-2.5 py-0.5 rounded-full bg-tertiary-fixed text-on-tertiary-fixed font-label-sm text-label-sm font-semibold">
+                        Kişiye Özel
+                      </span>
+                    )}
                   </div>
                 </div>
                 <div className="space-y-4 text-on-surface-variant font-body-md text-body-md leading-relaxed">
                   <p>{description}</p>
-                  <p>
-                    Randevu gün ve saati geldiğinde uzmanınız{" "}
-                    <strong className="text-primary font-semibold">
-                      Sümeyra Aydın
-                    </strong>{" "}
-                    ile birebir görüşme gerçekleştirilmektedir. Randevu günü ve
-                    saati geldiğinde sizi arıyor ve güvenli dijital seans
-                    odasında seansı başlatıyoruz.
-                  </p>
+
                   <div className="p-4 rounded-xl bg-surface-container-low flex items-start gap-3">
                     <Info className="size-5 text-primary-container flex-shrink-0 mt-0.5" />
                     <p className="font-body-sm text-body-sm text-on-secondary-fixed-variant">
@@ -272,34 +340,45 @@ export function ServiceDetailPage({ categorySlug, serviceSlug }) {
                     </p>
                   </div>
                 </div>
-                <div className="grid grid-cols-2 gap-3 pt-2">
-                  {[
-                    { icon: BadgeCheck, label: "Uluslararası Etik İlkeler" },
-                    { icon: Lock, label: "%100 Danışan Gizliliği" },
-                    { icon: Video, label: "Zoom & WhatsApp Destekli" },
-                    { icon: RefreshCw, label: "24 Saat Öncesine Kadar İptal" },
-                  ].map((item) => (
-                    <div
-                      className="flex items-center gap-2.5 font-body-sm text-body-sm text-on-surface"
-                      key={item.label}
-                    >
-                      <item.icon className="size-4 text-accent-gold shrink-0" />
-                      <span>{item.label}</span>
-                    </div>
-                  ))}
-                </div>
+                {/*<div className="grid grid-cols-2 gap-3 pt-2">*/}
+                {/*  {[*/}
+                {/*    { icon: BadgeCheck, label: "Uluslararası Etik İlkeler" },*/}
+                {/*    { icon: Lock, label: "%100 Danışan Gizliliği" },*/}
+                {/*    { icon: Video, label: "Zoom & WhatsApp Destekli" },*/}
+                {/*    { icon: RefreshCw, label: "24 Saat Öncesine Kadar İptal" },*/}
+                {/*  ].map((item) => (*/}
+                {/*    <div*/}
+                {/*      className="flex items-center gap-2.5 font-body-sm text-body-sm text-on-surface"*/}
+                {/*      key={item.label}*/}
+                {/*    >*/}
+                {/*      <item.icon className="size-4 text-accent-gold shrink-0" />*/}
+                {/*      <span>{item.label}</span>*/}
+                {/*    </div>*/}
+                {/*  ))}*/}
+                {/*</div>*/}
               </div>
             </section>
 
-            <ServiceBookingWizard
-              offerings={offerings}
-              offeringsPending={offeringsQuery.isPending}
-              service={service}
-            />
+            {offeringsQuery.isPending ? (
+              <div className="w-full space-y-4">
+                <div className="h-16 w-full rounded-2xl bg-surface-container-low animate-pulse" />
+                <div className="h-72 w-full rounded-2xl bg-surface-container-low animate-pulse" />
+              </div>
+            ) : offeringsQuery.isError ? (
+              <OfferingsErrorCard onRetry={() => offeringsQuery.refetch()} />
+            ) : noConsultant ? (
+              <NoConsultantCard />
+            ) : (
+              <ServiceBookingWizard
+                offerings={offerings}
+                preferredConsultant={preferredOffering ? preferredConsultant : null}
+                service={service}
+              />
+            )}
           </>
         )}
 
-        <TrustBadges />
+        {/*<TrustBadges />*/}
       </div>
     </ServicesPageShell>
   );

@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect } from "react";
+import { useMemo } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { format } from "date-fns";
 import { tr } from "date-fns/locale";
 import {
@@ -13,6 +14,7 @@ import {
   Clock,
   Hourglass,
   LoaderCircle,
+  LogOut,
   Mail,
   Phone,
   Save,
@@ -24,6 +26,14 @@ import { Controller, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { RequireRole } from "@/components/require-role";
+import { MyAddressesSection } from "@/components/customers/my-addresses-section";
+import { ChangePasswordCard } from "@/components/auth/change-password-card";
+import {
+  CONTACT_CHANGE_DEFAULTS,
+  CONTACT_CHANGE_FIELDS,
+  ContactChangeVerification,
+  contactChangePayload,
+} from "@/components/auth/contact-change-verification";
 import { PhoneInput, normalizePhoneToE164 } from "@/components/phone-input";
 import { toast } from "@/components/ui/toast";
 import { ApiError } from "@/lib/api";
@@ -36,7 +46,7 @@ import {
   packageIsUsable,
   useMyServicePackagesQuery,
 } from "@/lib/service-packages";
-import { useAuth, useUpdateProfile } from "@/lib/auth-hooks";
+import { useAuth, useLogout, useUpdateProfile } from "@/lib/auth-hooks";
 
 const phoneRegex = /^\+\d{8,15}$/;
 
@@ -51,6 +61,9 @@ const profileSchema = z.object({
     z.literal(""),
     z.string().trim().email("Geçerli bir e-posta girin"),
   ]),
+  // P11-B04: telefon / e-posta değişirken (ContactChangeVerification)
+  current_password: z.string().optional(),
+  phone_code: z.string().optional(),
 });
 
 function toFormValues(user) {
@@ -59,6 +72,7 @@ function toFormValues(user) {
     last_name: user?.last_name ?? "",
     phone: user?.phone ?? "",
     email: user?.email ?? "",
+    ...CONTACT_CHANGE_DEFAULTS,
   };
 }
 
@@ -83,16 +97,41 @@ export default function CustomerProfilePage() {
 function CustomerProfile() {
   const { user } = useAuth();
   const updateProfile = useUpdateProfile();
+  const logout = useLogout();
+  const router = useRouter();
+
+  const handleLogout = () => {
+    logout.mutate(undefined, {
+      onSuccess: () => router.replace("/login"),
+    });
+  };
+
+  // P05-B02: `form.reset()` efekti alan kayıtlarını silip yazılan değerin
+  // kaybolmasına yol açıyordu; sunucu verisi `values` ile bağlanır.
+  const hasUser = Boolean(user);
+  const userFirstName = user?.first_name;
+  const userLastName = user?.last_name;
+  const userPhone = user?.phone;
+  const userEmail = user?.email;
+  const userValues = useMemo(
+    () =>
+      hasUser
+        ? toFormValues({
+            first_name: userFirstName,
+            last_name: userLastName,
+            phone: userPhone,
+            email: userEmail,
+          })
+        : undefined,
+    [hasUser, userFirstName, userLastName, userPhone, userEmail]
+  );
 
   const form = useForm({
     resolver: zodResolver(profileSchema),
     defaultValues: toFormValues(user),
+    values: userValues,
+    resetOptions: { keepDirtyValues: true },
   });
-
-  useEffect(() => {
-    if (!user) return;
-    form.reset(toFormValues(user));
-  }, [user?.id, user?.updated_at, form, user]);
 
   const createdAt = user?.created_at
     ? format(new Date(user.created_at), "MMMM yyyy", { locale: tr })
@@ -121,7 +160,11 @@ function CustomerProfile() {
   const fetchedAt = appointmentsQuery.dataUpdatedAt;
   const upcomingAppointments = appointments
     .filter((appointment) => {
-      if (appointment.status === "CANCELLED" || !appointment.startAt) {
+      if (
+        appointment.status === "CANCELLED" ||
+        appointment.status === "COMPLETED" ||
+        !appointment.startAt
+      ) {
         return false;
       }
       return new Date(appointment.startAt).getTime() > fetchedAt;
@@ -132,17 +175,27 @@ function CustomerProfile() {
     .slice(0, 3);
 
   const onSubmit = form.handleSubmit((values) => {
+    // P11-B04: telefon / e-posta değişiyorsa mevcut şifre (+ SMS kodu) gerekir.
+    const verification = contactChangePayload(form, values, user);
+    if (verification === null) return;
+    const contactChanged = Object.keys(verification).length > 0;
     updateProfile.mutate(
       {
         first_name: values.first_name.trim(),
         last_name: values.last_name.trim(),
         phone: normalizePhoneToE164(values.phone),
         email: values.email.trim() ? values.email.trim() : null,
+        ...verification,
       },
       {
         onSuccess: () => {
+          form.setValue("current_password", "");
+          form.setValue("phone_code", "");
           toast.add({
             title: "Bilgileriniz güncellendi",
+            description: contactChanged
+              ? "Diğer cihazlardaki oturumlarınız kapatıldı."
+              : undefined,
             type: "success",
           });
         },
@@ -153,7 +206,8 @@ function CustomerProfile() {
                 field === "first_name" ||
                 field === "last_name" ||
                 field === "phone" ||
-                field === "email"
+                field === "email" ||
+                CONTACT_CHANGE_FIELDS.includes(field)
               ) {
                 const message = Array.isArray(messages)
                   ? messages[0]
@@ -177,7 +231,7 @@ function CustomerProfile() {
     "w-full px-4 py-3 rounded-xl bg-canvas-cream text-on-surface font-body-md text-body-md outline-none transition-all focus-visible:bg-canvas-pure focus-visible:ring-2 focus-visible:ring-ring/30 aria-invalid:ring-3 aria-invalid:ring-destructive/20";
 
   return (
-    <div className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 lg:px-8">
+    <div className="w-full flex-1 px-4 py-6 lg:px-8">
       {/* Hero Header */}
       <div className="relative w-full overflow-hidden rounded-2xl bg-surface-container-low p-6 sm:p-8 shadow-sm">
         <div className="pointer-events-none absolute -right-16 -top-20 size-80 rounded-full bg-secondary-container/20 blur-3xl" />
@@ -185,14 +239,7 @@ function CustomerProfile() {
         <div className="relative z-10 flex flex-col justify-between gap-6 md:flex-row md:items-center">
           <div className="flex flex-col gap-2">
             <div className="flex flex-wrap items-center gap-3">
-              <span className="font-label-sm text-label-sm font-semibold uppercase tracking-widest text-secondary">
-                Danışan Portalı
-              </span>
               <span className="size-1.5 rounded-full bg-accent-gold" />
-              <div className="inline-flex items-center gap-1.5 rounded-full bg-blush-surface px-3 py-1 font-label-sm text-label-sm font-medium text-primary shadow-sm">
-                <BadgeCheck className="size-4 text-accent-gold" />
-                Danışan Hesabı
-              </div>
               {createdAt && (
                 <span className="inline-flex items-center gap-1 font-label-sm text-label-sm text-on-surface-variant">
                   <CalendarDays className="size-3.5" />
@@ -278,20 +325,19 @@ function CustomerProfile() {
                 </span>
               </div>
             </div>
-          </div>
-
-          <div className="flex flex-col gap-3 rounded-2xl bg-surface-container-low p-6 shadow-sm">
-            <div className="flex items-center gap-3">
-              <ShieldCheck className="size-5 text-primary" />
-              <h3 className="font-title-md text-title-md font-medium text-primary">
-                Mahremiyet &amp; Gizlilik
-              </h3>
-            </div>
-            <p className="font-body-sm text-body-sm leading-relaxed text-on-surface-variant">
-              Paylaştığınız tüm kişisel veriler ve seans notları 256-Bit SSL
-              korumalı şifreleme ve Türk Psikologlar Derneği Etik Kuralları
-              çerçevesinde korunur.
-            </p>
+            <button
+              className="mt-5 flex w-full items-center justify-center gap-2 rounded-xl border border-destructive/30 px-4 py-3 font-label-md text-label-md font-semibold text-destructive transition-colors hover:bg-destructive/10 disabled:pointer-events-none disabled:opacity-60"
+              disabled={logout.isPending}
+              onClick={handleLogout}
+              type="button"
+            >
+              {logout.isPending ? (
+                <LoaderCircle className="size-4 animate-spin" />
+              ) : (
+                <LogOut className="size-4" />
+              )}
+              <span>{logout.isPending ? "Çıkış yapılıyor..." : "Çıkış Yap"}</span>
+            </button>
           </div>
         </div>
 
@@ -373,8 +419,8 @@ function CustomerProfile() {
                       value={field.value}
                       onChange={field.onChange}
                       aria-invalid={Boolean(form.formState.errors.phone)}
-                      selectClassName="h-auto w-auto self-stretch rounded-xl border-0 bg-canvas-cream px-2.5 text-sm font-medium text-primary outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring/30"
-                      inputClassName="h-auto rounded-xl border-0 bg-canvas-cream px-4 py-3 font-body-md text-body-md text-on-surface outline-none transition-all focus-visible:bg-canvas-pure focus-visible:ring-2 focus-visible:ring-ring/30 aria-invalid:ring-3 aria-invalid:ring-destructive/20"
+                      selectClassName="w-auto self-stretch rounded-xl border-0 bg-canvas-cream px-2.5 text-sm font-medium text-primary outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring/30"
+                      inputClassName="h-auto rounded-xl border-0 bg-canvas-cream px-4 py-3 font-body-md text-body-md md:text-body-md text-on-surface outline-none transition-all focus-visible:bg-canvas-pure focus-visible:ring-2 focus-visible:ring-ring/30 aria-invalid:ring-3 aria-invalid:ring-destructive/20"
                     />
                   )}
                 />
@@ -420,6 +466,18 @@ function CustomerProfile() {
                   </p>
                 )}
               </div>
+              <div className="flex items-start gap-2 rounded-xl border border-border-delicate bg-canvas-cream px-4 py-3 md:col-span-2">
+                <ShieldCheck className="mt-0.5 size-4 shrink-0 text-primary-container" />
+                <p className="font-body-sm text-body-sm text-on-surface-variant">
+                  Telefon veya e-posta bilgilerinizi değiştirdiğinizde önceki
+                  telefon / e-posta adresinize güvenlik bildirimi gönderilir.
+                </p>
+              </div>
+              <ContactChangeVerification
+                fieldClassName={fieldClass}
+                form={form}
+                user={user}
+              />
               {form.formState.errors.root && (
                 <p className="text-sm text-destructive md:col-span-2">
                   {form.formState.errors.root.message}
@@ -440,9 +498,17 @@ function CustomerProfile() {
                 </button>
               </div>
             </form>
-            </div>
           </div>
+
+          <ChangePasswordCard
+            className="rounded-2xl bg-surface-container-lowest p-6 shadow-sm sm:p-8"
+            fieldClassName={fieldClass}
+            titleClassName="font-title-lg text-title-lg text-primary"
+          />
+
+          <MyAddressesSection />
         </div>
+      </div>
 
         {/* Session Packages Summary */}
       <div className="mt-10 w-full">

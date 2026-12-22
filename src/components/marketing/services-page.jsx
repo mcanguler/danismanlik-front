@@ -33,6 +33,7 @@ import {
 } from "@/lib/service-categories";
 import { usePublicServicesQuery } from "@/lib/services";
 import { marketingNavLinks } from "@/lib/marketing-nav";
+import { useContactInfo } from "@/lib/contact";
 
 const PORTRAIT_URL =
   "https://lh3.googleusercontent.com/aida-public/AB6AXuA8tjFifK4v-U1Zh_nHOOtS__aE0NScREXl24jV6FOtRbCSopSiBDhYALBLO-XluzXBnBwtXjCMoGhY7yRcYxCOPYCfUoNcxzZUY9vbTY7B2qpLavrrrFoooCMs64z5if6cvzOLICUOeD__jZfOxlHNLovE8EiuhwDCYvNwLb2yMuG03ocdjaIsmZ55faCSnsMtDxy_LP2iMQLz_PY1pjgertu5cFnn64mK3u93Aah0OgYBZG77VAGx";
@@ -47,8 +48,7 @@ const CTA_SECONDARY_CLASS =
   "inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-full bg-surface-container-lowest text-primary font-label-lg text-label-lg shadow-sm hover:bg-blush-surface transition-all";
 
 const CARD_CTA_CLASS =
-  " inline-flex items-center justify-center px-7 py-2.5 rounded-xl bg-primary-container text-on-primary font-label-md text-label-md font-semibold group-hover:bg-burgundy-light shadow-md transition-all";
-
+    "inline-flex items-center justify-center px-7 py-2.5 rounded-xl bg-primary-container text-on-primary font-label-md text-label-md font-semibold group-hover:bg-burgundy-light shadow-md transition-all";
 function excerpt(text, maxLength = 140) {
   const value = String(text ?? "").trim();
   if (value.length <= maxLength) return value;
@@ -67,7 +67,7 @@ function PageHero({
   description,
 }) {
   return (
-    <section className="w-full relative overflow-hidden py-14 lg:py-20 bg-gradient-to-b from-canvas-pure via-blush-surface/30 to-canvas-cream">
+    <section className="w-full space-y-16 pt-16 pb-16">
       <div className="absolute -top-32 -right-32 w-96 h-96 rounded-full bg-secondary-container/20 blur-3xl pointer-events-none" />
       <div className="absolute top-1/2 -left-32 w-80 h-80 rounded-full bg-accent-gold/10 blur-3xl pointer-events-none" />
       <div className="max-w-[1320px] mx-auto px-4 sm:px-6 relative z-10">
@@ -94,7 +94,7 @@ function PageHero({
               <Sparkles className="size-4 text-accent-gold" />
               <span>{badge}</span>
             </div>
-            <h1 className="font-headline-lg text-headline-lg text-primary tracking-tight font-medium mb-6 leading-tight">
+            <h2 className="font-headline-lg text-headline-lg text-primary tracking-tight font-medium mb-6 leading-tight">
               {title}
               {titleAccent && (
                 <>
@@ -105,7 +105,7 @@ function PageHero({
                   </span>
                 </>
               )}
-            </h1>
+            </h2>
             <p className="font-body-lg text-body-lg text-on-surface-variant max-w-2xl leading-relaxed mb-8">
               {description}
             </p>
@@ -174,20 +174,20 @@ function TrustPillars() {
 function PackagesSection({ children }) {
   return (
     <section
-      className="w-full py-20 px-4 sm:px-6 max-w-[1320px] mx-auto"
+      className="w-full py-16 px-4 sm:px-6 max-w-[1320px] mx-auto"
       id="paketler"
     >
       <div className="text-center max-w-3xl mx-auto mb-16">
-        <span className="font-label-sm text-label-sm uppercase tracking-[0.18em] text-burgundy-light font-bold">
-          KİŞİYE ÖZEL ÇÖZÜMLER
-        </span>
-        <h2 className="font-headline-lg text-headline-lg text-primary font-semibold mt-2 mb-4">
+        {/*<span className="font-label-sm text-label-sm uppercase tracking-[0.18em] text-burgundy-light font-bold">*/}
+        {/*  KİŞİYE ÖZEL ÇÖZÜMLER*/}
+        {/*</span>*/}
+        <h2 className="font-headline-lg text-headline-lg text-primary tracking-tight mb-4">
           Danışmanlık &amp; Seans Seçenekleri
         </h2>
-        <p className="font-body-md text-body-md text-on-surface-variant">
-          İçinde bulunduğunuz dönemin ihtiyacına göre size en uygun seans
-          formatını seçin.
-        </p>
+        {/*<p className="font-body-md text-body-md text-on-surface-variant">*/}
+        {/*  İçinde bulunduğunuz dönemin ihtiyacına göre size en uygun seans*/}
+        {/*  formatını seçin.*/}
+        {/*</p>*/}
       </div>
       <div className="grid grid-cols-1 md:grid-cols-2 gap-8 items-stretch max-w-[1240px] mx-auto">
         {children}
@@ -263,10 +263,10 @@ function CategoryCard({ category }) {
             {category.name}
           </h3>
           <p className="font-body-md text-body-md text-on-surface-variant mb-1">
-            {excerpt(category.seo_description || category.seo_title, 120)}
+            {category.short_description}
           </p>
         </div>
-        <span className={cn(CARD_CTA_CLASS, "mt-4 sm:mt-6")}>
+        <span className={`${CARD_CTA_CLASS} mt-4 sm:mt-6`}>
           Kategoriyi Keşfet
         </span>
       </div>
@@ -285,10 +285,10 @@ function ServiceCard({ categoryHref, service }) {
             {service.name}
           </h3>
           <p className="font-body-md text-body-md text-on-surface-variant mb-1">
-            {excerpt(service.seo_description || service.description, 120)}
+            {service.short_description}
           </p>
         </div>
-        <span className={cn(CARD_CTA_CLASS, "mt-4 sm:mt-6")} >
+        <span className={`${CARD_CTA_CLASS} mt-4 sm:mt-6`}>
           Randevu Al
         </span>
       </div>
@@ -297,6 +297,11 @@ function ServiceCard({ categoryHref, service }) {
 }
 
 function VoiceQuestionBanner() {
+  const contact = useContactInfo();
+  const whatsappHref = contact.whatsappUrl.startsWith("http")
+    ? `${contact.whatsappUrl}?text=Merhaba,%20Sesli%20Soru%20Dan%C4%B1%C5%9Fmanl%C4%B1%C4%9F%C4%B1%20hakk%C4%B1nda%20bilgi%20ve%20soru%20g%C3%B6ndermek%20istiyorum.`
+    : contact.whatsappUrl;
+
   return (
     <section
       className="w-full py-12 px-4 sm:px-6 max-w-[1320px] mx-auto"
@@ -353,7 +358,7 @@ function VoiceQuestionBanner() {
               </p>
               <a
                 className="w-full inline-flex items-center justify-center gap-2 py-3 px-4 rounded-full bg-accent-gold text-tertiary font-label-lg text-label-lg font-bold hover:brightness-105 shadow-md transition-all"
-                href="https://wa.me/905061151010?text=Merhaba,%20Sesli%20Soru%20Dan%C4%B1%C5%9Fmanl%C4%B1%C4%9F%C4%B1%20hakk%C4%B1nda%20bilgi%20ve%20soru%20g%C3%B6ndermek%20istiyorum."
+                href={whatsappHref}
                 target="_blank"
                 rel="noreferrer"
               >
@@ -610,48 +615,71 @@ export function ServicesPageShell({ children }) {
 const DEFAULT_HERO_DESCRIPTION =
   "İlişkilerinizdeki tekrar eden tıkanıklıkları, bastırılmış dişil enerji blokajlarını ve derin bağlanma yaralarını Sümeyra Aydın rehberliğinde; şefkatli, yargısız ve güvenli bir alanda kalıcı çözüme dönüştürün.";
 
-export function ServiceCategoriesPage() {
-  const query = usePublicServiceCategoriesQuery();
-  const categories = useMemo(
-    () => sortItems((query.data ?? []).filter((item) => item.is_active)),
-    [query.data]
-  );
+export function ServiceCategoriesPage({
+  initialCategories = [],
+  initialServices = [],
+}) {
+  const query = usePublicServiceCategoriesQuery({}, {
+    initialData: initialCategories.length > 0 ? initialCategories : undefined,
+  });
+  const servicesQuery = usePublicServicesQuery({}, {
+    initialData: initialServices.length > 0 ? initialServices : undefined,
+  });
+  const categories = useMemo(() => {
+    const active = (query.data ?? []).filter((item) => item.is_active);
+    // Hizmeti olmayan kategoriler listelenmez (tıklayınca boş sayfa açılıyordu).
+    // Hizmet listesi alınamazsa kategoriler filtrelenmeden gösterilir.
+    if (!servicesQuery.isSuccess) return sortItems(active);
+    const withServices = new Set(
+      (servicesQuery.data ?? [])
+        .filter((item) => item.is_active)
+        .map((item) => String(item.service_category_id))
+    );
+    return sortItems(
+      active.filter((item) => withServices.has(String(item.id)))
+    );
+  }, [query.data, servicesQuery.isSuccess, servicesQuery.data]);
+  const pending =
+    query.isPending || (servicesQuery.isPending && servicesQuery.fetchStatus !== "idle");
 
   return (
     <ServicesPageShell>
-      <PageHero
-        badge="Kişiselleştirilmiş Dönüşüm & Rehberlik"
-        breadcrumb={null}
-        description={DEFAULT_HERO_DESCRIPTION}
-        title="1e1 Seanslar"
-        // titleAccent="Bütüncül Seans Paketleri"
-      />
+
       <PackagesSection>
-        {query.isPending && <GridSkeleton count={4} />}
+        {pending && <GridSkeleton count={4} />}
         {query.isError && (
           <GridMessage>
             Hizmet kategorileri yüklenemedi. Lütfen sayfayı yenileyip tekrar
             deneyin.
           </GridMessage>
         )}
-        {query.isSuccess && categories.length === 0 && (
+        {!pending && query.isSuccess && categories.length === 0 && (
           <GridMessage>Henüz hizmet kategorisi bulunmuyor.</GridMessage>
         )}
-        {categories.map((category) => (
-          <CategoryCard category={category} key={category.id} />
-        ))}
+        {!pending &&
+          categories.map((category) => (
+            <CategoryCard category={category} key={category.id} />
+          ))}
       </PackagesSection>
-      <VoiceQuestionBanner />
-      <ProcessSection />
-      <TestimonialsSection />
-      <FaqSection />
+      {/*<VoiceQuestionBanner />*/}
+      {/*<ProcessSection />*/}
+      {/*<TestimonialsSection />*/}
+      {/*<FaqSection />*/}
     </ServicesPageShell>
   );
 }
 
-export function CategoryServicesPage({ slug }) {
-  const categoriesQuery = usePublicServiceCategoriesQuery();
-  const servicesQuery = usePublicServicesQuery();
+export function CategoryServicesPage({
+  slug,
+  initialCategories = [],
+  initialServices = [],
+}) {
+  const categoriesQuery = usePublicServiceCategoriesQuery({}, {
+    initialData: initialCategories.length > 0 ? initialCategories : undefined,
+  });
+  const servicesQuery = usePublicServicesQuery({}, {
+    initialData: initialServices.length > 0 ? initialServices : undefined,
+  });
 
   const categories = categoriesQuery.data ?? [];
   const category =
@@ -669,17 +697,17 @@ export function CategoryServicesPage({ slug }) {
   }, [category, servicesQuery.data]);
 
   const heroDescription =
-    category?.seo_description?.trim() || DEFAULT_HERO_DESCRIPTION;
+    category?.content;
 
   return (
     <ServicesPageShell>
-      <PageHero
-        badge="Kişiselleştirilmiş Dönüşüm & Rehberlik"
-        breadcrumb={category?.name ?? null}
-        description={heroDescription}
-        title={category?.name ?? "1e1 Seanslar"}
-        titleAccent={category ? "Birebir Seans Paketleri" : undefined}
-      />
+      {/*<PageHero*/}
+      {/*  badge="Kişiselleştirilmiş Dönüşüm & Rehberlik"*/}
+      {/*  breadcrumb={category?.name ?? null}*/}
+      {/*  description={heroDescription}*/}
+      {/*  title={category?.name ?? "1e1 Seanslar"}*/}
+      {/*  titleAccent={category ? "Birebir Seans Paketleri" : undefined}*/}
+      {/*/>*/}
       <PackagesSection>
         {categoriesQuery.isPending && <GridSkeleton count={4} />}
         {categoriesQuery.isError && (
@@ -718,10 +746,10 @@ export function CategoryServicesPage({ slug }) {
           />
         ))}
       </PackagesSection>
-      <VoiceQuestionBanner />
-      <ProcessSection />
-      <TestimonialsSection />
-      <FaqSection />
+      {/*<VoiceQuestionBanner />*/}
+      {/*<ProcessSection />*/}
+      {/*<TestimonialsSection />*/}
+      {/*<FaqSection />*/}
     </ServicesPageShell>
   );
 }

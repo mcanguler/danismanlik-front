@@ -1,7 +1,16 @@
 "use client";
 
 import { useState } from "react";
-import { CircleAlert, LoaderCircle, Pencil, Plus, Trash2 } from "lucide-react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import {
+  CircleAlert,
+  LoaderCircle,
+  Pencil,
+  Plus,
+  Trash2,
+  TriangleAlert,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { StatusBadge } from "@/components/ui/status-badge";
 import {
@@ -29,7 +38,13 @@ import {
   useDeleteWorkingHour,
   useWorkingHoursQuery,
 } from "@/lib/working-hours";
-import { WorkingHourFormDialog } from "@/components/working-hours/working-hour-form-dialog";
+import { useConsultantServicesQuery } from "@/lib/consultant-services";
+import { useUrlFilters } from "@/lib/use-url-filters";
+import { compareByDayAndTime, filterByConsultant } from "@/lib/schedule-form";
+import { ConsultantFilterSelect } from "@/components/schedule/schedule-fields";
+import { WeeklyScheduleView } from "@/components/schedule/weekly-schedule-view";
+
+const LIST_PATH = "/dashboard/admin/calisma-saatleri";
 
 function getErrorMessage(error) {
   if (error instanceof ApiError) return error.message;
@@ -37,12 +52,35 @@ function getErrorMessage(error) {
 }
 
 export function WorkingHoursManager() {
-  const [dialogState, setDialogState] = useState(null);
+  const router = useRouter();
   const [deleting, setDeleting] = useState(null);
   const deleteMutation = useDeleteWorkingHour();
 
-  const query = useWorkingHoursQuery();
-  const workingHours = query.data ?? [];
+  // Danışman filtresi ve görünüm URL'de kalıcı (?consultant_id=4&view=week).
+  const [filters, setFilters] = useUrlFilters({ consultant_id: "", view: "list" });
+  const consultantId = filters.consultant_id;
+  const isWeekly = Boolean(consultantId) && filters.view === "week";
+
+  const query = useWorkingHoursQuery(
+    consultantId ? { consultant_id: consultantId } : {}
+  );
+  const workingHours = [...filterByConsultant(query.data ?? [], consultantId)].sort(
+    compareByDayAndTime
+  );
+
+  // Seçili danışmanın aktif hizmet ataması yoksa müşteriler randevu alamaz.
+  const consultantServicesQuery = useConsultantServicesQuery(
+    {},
+    { enabled: Boolean(consultantId) }
+  );
+  const hasActiveService = (consultantServicesQuery.data ?? []).some(
+    (item) =>
+      String(item.consultant_id) === String(consultantId) && item.is_active
+  );
+  const showNoServiceWarning =
+    Boolean(consultantId) &&
+    consultantServicesQuery.isSuccess &&
+    !hasActiveService;
 
   const handleDelete = () => {
     if (!deleting) return;
@@ -63,7 +101,7 @@ export function WorkingHoursManager() {
   };
 
   return (
-    <div className="mx-auto w-full max-w-5xl flex-1 px-4 py-6">
+    <div className="w-full flex-1 px-4 py-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-xl font-semibold tracking-tight">
@@ -76,12 +114,69 @@ export function WorkingHoursManager() {
         <Button
           size="lg"
           className="h-10"
-          onClick={() => setDialogState({ workingHour: null })}
+          onClick={() => router.push(`${LIST_PATH}/yeni`)}
         >
           <Plus className="size-4" />
           Yeni Çalışma Saati
         </Button>
       </div>
+
+      <div className="mt-4 flex flex-wrap items-center gap-2">
+        <ConsultantFilterSelect
+          value={consultantId}
+          onChange={(value) =>
+            setFilters((current) => ({ ...current, consultant_id: value }))
+          }
+        />
+        {consultantId ? (
+          <div
+            className="flex items-center gap-1.5"
+            role="group"
+            aria-label="Görünüm"
+          >
+            <Button
+              size="sm"
+              variant={isWeekly ? "outline" : "default"}
+              aria-pressed={!isWeekly}
+              onClick={() =>
+                setFilters((current) => ({ ...current, view: "list" }))
+              }
+            >
+              Liste
+            </Button>
+            <Button
+              size="sm"
+              variant={isWeekly ? "default" : "outline"}
+              aria-pressed={isWeekly}
+              onClick={() =>
+                setFilters((current) => ({ ...current, view: "week" }))
+              }
+            >
+              Haftalık görünüm
+            </Button>
+          </div>
+        ) : (
+          <p className="text-xs text-muted-foreground">
+            Haftalık görünüm için bir danışman seçin.
+          </p>
+        )}
+      </div>
+
+      {showNoServiceWarning && (
+        <div
+          role="alert"
+          className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-200"
+        >
+          <TriangleAlert className="size-4 shrink-0" aria-hidden="true" />
+          <span>Bu danışmana hizmet atanmamış; müşteriler randevu alamaz.</span>
+          <Link
+            href="/dashboard/admin/danisman-hizmetleri/yeni"
+            className="font-medium underline underline-offset-2"
+          >
+            Hizmet ata
+          </Link>
+        </div>
+      )}
 
       <div className="mt-4">
         {query.isPending && (
@@ -104,13 +199,17 @@ export function WorkingHoursManager() {
 
         {query.isSuccess && workingHours.length === 0 && (
           <div className="flex flex-col items-center gap-3 rounded-xl border px-4 py-14 text-center">
-            <p className="text-sm font-medium">Henüz çalışma saati yok</p>
+            <p className="text-sm font-medium">
+              {consultantId
+                ? "Bu danışman için çalışma saati yok"
+                : "Henüz çalışma saati yok"}
+            </p>
             <p className="text-sm text-muted-foreground">
               İlk çalışma saatini ekleyerek başlayın
             </p>
             <Button
               variant="outline"
-              onClick={() => setDialogState({ workingHour: null })}
+              onClick={() => router.push(`${LIST_PATH}/yeni`)}
             >
               <Plus className="size-4" />
               Yeni Çalışma Saati
@@ -118,7 +217,14 @@ export function WorkingHoursManager() {
           </div>
         )}
 
-        {query.isSuccess && workingHours.length > 0 && (
+        {query.isSuccess && workingHours.length > 0 && isWeekly && (
+          <WeeklyScheduleView
+            items={workingHours}
+            editHref={(item) => `${LIST_PATH}/${item.id}`}
+          />
+        )}
+
+        {query.isSuccess && workingHours.length > 0 && !isWeekly && (
           <>
             <div className="hidden overflow-hidden rounded-xl border md:block">
               <Table>
@@ -156,7 +262,7 @@ export function WorkingHoursManager() {
                             variant="ghost"
                             size="icon-sm"
                             onClick={() =>
-                              setDialogState({ workingHour: item })
+                              router.push(`${LIST_PATH}/${item.id}`)
                             }
                             aria-label={`${item.consultantName} ${dayLabel(item.day_of_week)} düzenle`}
                           >
@@ -204,7 +310,7 @@ export function WorkingHoursManager() {
                       size="sm"
                       variant="outline"
                       className="h-9 flex-1"
-                      onClick={() => setDialogState({ workingHour: item })}
+                      onClick={() => router.push(`${LIST_PATH}/${item.id}`)}
                     >
                       <Pencil className="size-3.5" />
                       Düzenle
@@ -225,15 +331,6 @@ export function WorkingHoursManager() {
           </>
         )}
       </div>
-
-      <WorkingHourFormDialog
-        key={dialogState ? (dialogState.workingHour?.id ?? "new") : "closed"}
-        open={Boolean(dialogState)}
-        workingHour={dialogState?.workingHour ?? null}
-        onOpenChange={(open) => {
-          if (!open) setDialogState(null);
-        }}
-      />
 
       <AlertDialog
         open={Boolean(deleting)}

@@ -6,8 +6,8 @@ import {
   APPOINTMENT_STATUS_LABELS,
 } from "@/lib/appointments";
 
-export function AppointmentStatusBadge({ status, className }) {
-  const label = APPOINTMENT_STATUS_LABELS[status] ?? status;
+export function AppointmentStatusBadge({ status, label: labelOverride, className }) {
+  const label = labelOverride || (APPOINTMENT_STATUS_LABELS[status] ?? status);
   return (
     <span
       className={cn(

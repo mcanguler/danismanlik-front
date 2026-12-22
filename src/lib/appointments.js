@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData } from "@tanstack/react-query";
 import { api, ApiError } from "./api";
 import { useAuthStore } from "./auth";
 import {format} from "date-fns";
@@ -35,6 +36,75 @@ export const APPOINTMENT_STATUS_BADGE_CLASSES = {
 };
 
 const CONFLICT_MESSAGE = "Slot artık müsait değil, lütfen yeniden deneyin.";
+
+export const PAYMENT_STATUSES = {
+  AWAITING_PAYMENT: "awaiting_payment",
+  PAID: "paid",
+  NOT_REQUIRED: "not_required",
+};
+
+/**
+ * P06-B10: "Beklemede" durumunu ödeme/onay ayrımıyla gösterir.
+ * Ödemesi beklenen randevu "Ödeme Bekleniyor", diğerleri "Onay Bekliyor".
+ */
+export function appointmentStatusLabel(appointment) {
+  const status = appointment?.status;
+  if (status === APPOINTMENT_STATUSES.PENDING) {
+    return appointment?.paymentStatus === PAYMENT_STATUSES.AWAITING_PAYMENT
+      ? "Ödeme Bekleniyor"
+      : "Onay Bekliyor";
+  }
+  return APPOINTMENT_STATUS_LABELS[status] ?? status ?? "";
+}
+
+/** Danışman/yöneticinin onayını bekleyen (ödeme beklemeyen) randevu mu? */
+export function needsApproval(appointment) {
+  return (
+    appointment?.status === APPOINTMENT_STATUSES.PENDING &&
+    appointment?.paymentStatus !== PAYMENT_STATUSES.AWAITING_PAYMENT
+  );
+}
+
+/** Müşterinin ödemesini bekleyen randevu mu? */
+export function awaitingPayment(appointment) {
+  return (
+    appointment?.status === APPOINTMENT_STATUSES.PENDING &&
+    appointment?.paymentStatus === PAYMENT_STATUSES.AWAITING_PAYMENT
+  );
+}
+
+/**
+ * P05-B09 / P06-B01: Durum geçiş kuralları (backend ile aynı matris).
+ * PENDING → CONFIRMED, CANCELLED · CONFIRMED → COMPLETED (saat geldiyse),
+ * CANCELLED · COMPLETED ve CANCELLED son durumdur. Mevcut durum her zaman
+ * listede kalır (yalnız not düzenlemek için).
+ */
+export function allowedAppointmentStatuses(appointment, now = Date.now()) {
+  const current = appointment?.status ?? APPOINTMENT_STATUSES.PENDING;
+  const startMs = appointment?.startAt
+    ? new Date(appointment.startAt).getTime()
+    : Number.NaN;
+  const started = Number.isFinite(startMs) && startMs <= now;
+  const awaitingPayment =
+    appointment?.paymentStatus === PAYMENT_STATUSES.AWAITING_PAYMENT;
+
+  switch (current) {
+    case APPOINTMENT_STATUSES.PENDING:
+      return [
+        APPOINTMENT_STATUSES.PENDING,
+        ...(awaitingPayment ? [] : [APPOINTMENT_STATUSES.CONFIRMED]),
+        APPOINTMENT_STATUSES.CANCELLED,
+      ];
+    case APPOINTMENT_STATUSES.CONFIRMED:
+      return [
+        APPOINTMENT_STATUSES.CONFIRMED,
+        ...(started ? [APPOINTMENT_STATUSES.COMPLETED] : []),
+        APPOINTMENT_STATUSES.CANCELLED,
+      ];
+    default:
+      return [current];
+  }
+}
 
 function useToken() {
   return useAuthStore((state) => state.token);
@@ -77,6 +147,8 @@ function normalizeSlot(slot, date) {
     start: startTime,
     end: endTime,
     label: endTime ? `${startTime} - ${endTime}` : startTime,
+    // P06-B14: panel (açık) müsaitlik yanıtında mesai dışı slot işareti
+    outsideSchedule: slot.outside_schedule === true,
   };
 }
 
@@ -105,7 +177,7 @@ function normalizeSlots(payload) {
   );
 }
 
-export function useAvailabilityQuery({ consultantId, serviceId, date }) {
+export function useAvailabilityQuery({ consultantId, serviceId, date }, options = {}) {
   const token = useToken();
 
   return useQuery({
@@ -123,7 +195,78 @@ export function useAvailabilityQuery({ consultantId, serviceId, date }) {
           date,
         })
       ),
-    enabled: Boolean(consultantId && serviceId && date),
+    enabled:
+      options.enabled !== false && Boolean(consultantId && serviceId && date),
+    staleTime: 30 * 1000,
+    retry: false,
+  });
+}
+
+/**
+ * Availability yanıtındaki `working_days` alanı (ISO gün numaraları:
+ * 1 = Pazartesi … 7 = Pazar). Alan yoksa null döner (eski davranış).
+ */
+export function workingDaysFrom(payload) {
+  const raw = payload?.data?.working_days ?? payload?.working_days;
+  if (!Array.isArray(raw)) return null;
+  const days = raw
+    .map(Number)
+    .filter((day) => Number.isInteger(day) && day >= 1 && day <= 7);
+  return days;
+}
+
+/**
+ * Takvimde çalışma günü olmayan günleri pasifleştirmek için danışmanın
+ * çalışma günlerini (bugünün availability yanıtından) çeker.
+ * Hata ya da alan yoksa `data` null olur.
+ */
+export function useWorkingDaysQuery({ consultantId, serviceId }, options = {}) {
+  const token = useToken();
+
+  return useQuery({
+    queryKey: [
+      ...appointmentsQueryKey,
+      "working-days",
+      consultantId,
+      serviceId,
+    ],
+    queryFn: async () => {
+      try {
+        return workingDaysFrom(
+          await api.availability(token, consultantId, {
+            service_id: serviceId,
+            date: todayIso(),
+          })
+        );
+      } catch {
+        return null;
+      }
+    },
+    enabled: options.enabled !== false && Boolean(consultantId && serviceId),
+    staleTime: 5 * 60 * 1000,
+    retry: false,
+  });
+}
+
+export function useOpenAvailabilityQuery({ consultantId, serviceId, date }, options = {}) {
+  const token = useToken();
+
+  return useQuery({
+    queryKey: [
+      ...appointmentsQueryKey,
+      "availability-open",
+      consultantId,
+      serviceId,
+      date,
+    ],
+    queryFn: async () =>
+      normalizeSlots(
+        await api.availabilityOpen(token, consultantId, {
+          service_id: serviceId,
+          date,
+        })
+      ),
+    enabled: options.enabled !== false && Boolean(consultantId && serviceId && date),
     staleTime: 30 * 1000,
     retry: false,
   });
@@ -136,6 +279,22 @@ function personName(person) {
     .filter(Boolean)
     .join(" ");
   return full || null;
+}
+
+const CONSENT_STAMP_PATTERN = /\s*\[contract_accepted:[^\]]*\]/g;
+
+/**
+ * P06-B11: Backend sözleşme onayını nota "[contract_accepted:…]" damgası
+ * olarak ekliyor. Ekranda damga gösterilmez; düzenlemede korunması için
+ * ayrı döndürülür.
+ */
+export function splitConsentStamp(notes) {
+  const value = String(notes ?? "");
+  const stamps = value.match(CONSENT_STAMP_PATTERN) ?? [];
+  return {
+    text: value.replace(CONSENT_STAMP_PATTERN, "").trim(),
+    stamp: stamps.map((stamp) => stamp.trim()).join(" "),
+  };
 }
 
 function normalizeAppointment(item) {
@@ -157,9 +316,31 @@ function normalizeAppointment(item) {
     startAt: item.start_at ?? null,
     endAt: item.end_at ?? null,
     notes: item.notes ?? "",
+    notesDisplay: splitConsentStamp(item.notes).text,
     customerId: customer?.id ?? item.customer_id ?? null,
     consultantId: consultant?.id ?? item.consultant_id ?? null,
+    orderId: item.order_id ?? null,
+    paymentUrl: item.payment_url ?? null,
+    // P06-B01/B10: "awaiting_payment" | "paid" | "not_required" | null
+    paymentStatus: item.payment_status ?? null,
+    // P06-B02: ödenmemiş müşteri randevusunun son ödeme anı (ISO) ya da null
+    paymentDueAt: item.payment_due_at ?? null,
+    // P05-B08: randevuya özel görüşme bağlantısı (yalnız panel kullanıcılarına
+    // döner) ve müşteriye gönderilen etkin bağlantı (özel ya da genel ayar).
+    meetingUrl: item.meeting_url ?? null,
+    effectiveMeetingUrl: item.effective_meeting_url ?? item.meeting_url ?? null,
+    cancelReason: item.cancel_reason ?? null,
   };
+}
+
+export const APPOINTMENT_CANCEL_REASON_LABELS = {
+  payment_timeout: "Ödeme süresi dolduğu için randevu iptal edildi",
+  order_cancelled: "Sipariş iptal edildiği için randevu iptal edildi",
+};
+
+export function appointmentCancelReasonLabel(appointment) {
+  if (appointment?.status !== "CANCELLED") return null;
+  return APPOINTMENT_CANCEL_REASON_LABELS[appointment?.cancelReason] ?? null;
 }
 
 function normalizeAppointmentList(payload) {
@@ -179,6 +360,35 @@ export function useAppointmentsQuery(params = {}, options = {}) {
       normalizeAppointmentList(await api.appointments(token, params)),
     enabled: options.enabled !== false && Boolean(token),
     retry: false,
+  });
+}
+
+export function useAdminAppointmentsQuery(params = {}, options = {}) {
+  const token = useToken();
+
+  return useQuery({
+    queryKey: [...appointmentsQueryKey, "admin", params],
+    queryFn: async () => {
+      const payload = await api.adminAppointments(token, params);
+      const data = payload?.data ?? payload;
+      const meta = payload?.meta ?? null;
+      if (!Array.isArray(data)) {
+        throw new ApiError("Beklenmeyen yanıt formatı");
+      }
+      return {
+        items: data.map(normalizeAppointment).filter(Boolean),
+        meta: meta
+          ? {
+              currentPage: meta.current_page ?? 1,
+              lastPage: meta.last_page ?? 1,
+              perPage: meta.per_page ?? data.length,
+              total: meta.total ?? data.length,
+            }
+          : null,
+      };
+    },
+    enabled: options.enabled !== false && Boolean(token),
+    placeholderData: keepPreviousData,
   });
 }
 

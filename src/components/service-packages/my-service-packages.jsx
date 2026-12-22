@@ -3,6 +3,8 @@
 import Link from "next/link";
 import {
   CircleAlert,
+  Clock,
+  CreditCard,
   LoaderCircle,
   Package,
   PackageCheck,
@@ -22,9 +24,16 @@ import {
   PURCHASE_STATUS_BADGE_CLASSES,
   PURCHASE_STATUS_LABELS,
   packageIsUsable,
+  purchaseIsLowBalance,
   useMyServicePackagesQuery,
 } from "@/lib/service-packages";
-import { formatDateTr, formatDateTimeTr, formatPrice } from "@/lib/format";
+import { ORDER_STATUSES, useOrdersQuery } from "@/lib/orders";
+import {
+  formatAmount,
+  formatDateTr,
+  formatDateTimeTr,
+  formatPrice,
+} from "@/lib/format";
 import { getQueryErrorMessage } from "@/lib/query-errors";
 import { cn } from "@/lib/utils";
 
@@ -59,12 +68,70 @@ function UsageSummary({ purchase }) {
   );
 }
 
+// Ödemesi tamamlanmamış paket siparişleri: müşteri paketi ödeme sonrası
+// oluştuğu için listede görünmez; burada ödemeye dönüş yolu gösterilir.
+function PendingPackageOrders({ orders }) {
+  if (orders.length === 0) return null;
+  return (
+    <section
+      aria-labelledby="pending-package-orders-title"
+      className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-4"
+      data-testid="pending-package-orders"
+    >
+      <h2
+        className="flex items-center gap-2 text-sm font-semibold"
+        id="pending-package-orders-title"
+      >
+        <Clock className="size-4 text-amber-600" />
+        Ödeme bekleyen paket siparişleriniz
+      </h2>
+      <ul className="mt-3 flex flex-col gap-2">
+        {orders.map((order) => {
+          const names = order.items
+            .filter((item) => item.itemType === "SERVICE_PACKAGE")
+            .map((item) => item.name)
+            .filter(Boolean)
+            .join(", ");
+          return (
+            <li
+              className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-card px-3 py-2 text-sm ring-1 ring-foreground/10"
+              key={order.id}
+            >
+              <span>
+                {names || "Seans paketi"} ·{" "}
+                {formatAmount(order.totalAmount, order.currency) ?? "—"} —{" "}
+                <span className="text-amber-700 dark:text-amber-400">
+                  Ödeme bekleniyor
+                </span>
+              </span>
+              <Button
+                className="h-9"
+                render={<Link href={`/odeme/${order.id}`} />}
+                size="sm"
+              >
+                <CreditCard className="size-3.5" />
+                Ödemeyi Tamamla
+              </Button>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}
+
 export function MyServicePackages() {
   const query = useMyServicePackagesQuery();
   const purchases = query.data ?? [];
+  const ordersQuery = useOrdersQuery();
+  const pendingPackageOrders = (ordersQuery.data ?? []).filter(
+    (order) =>
+      order.status === ORDER_STATUSES.PENDING &&
+      order.items.some((item) => item.itemType === "SERVICE_PACKAGE")
+  );
 
   return (
-    <div className="mx-auto w-full max-w-5xl flex-1 px-4 py-6">
+    <div className="w-full flex-1 px-4 py-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-xl font-semibold tracking-tight">
@@ -85,6 +152,8 @@ export function MyServicePackages() {
       </div>
 
       <div className="mt-4 flex flex-col gap-3">
+        <PendingPackageOrders orders={pendingPackageOrders} />
+
         {query.isPending && (
           <div className="flex justify-center py-16">
             <LoaderCircle className="size-6 animate-spin text-muted-foreground" />
@@ -108,7 +177,9 @@ export function MyServicePackages() {
             <PackageOpen className="size-8 text-muted-foreground" />
             <p className="text-sm font-medium">Henüz satın aldığınız paket yok</p>
             <p className="text-sm text-muted-foreground">
-              Size uygun bir paket seçip hemen başlayabilirsiniz
+              {pendingPackageOrders.length > 0
+                ? "Paketiniz ödeme tamamlandığında burada görünecek."
+                : "Size uygun bir paket seçip hemen başlayabilirsiniz"}
             </p>
             <Button className="mt-1 h-10" render={<Link href="/paketler" />}>
               <PackageCheck className="size-4" />
@@ -145,9 +216,12 @@ export function MyServicePackages() {
                 </CardHeader>
                 <CardContent>
                   <div className="flex flex-wrap items-center gap-x-5 gap-y-1 text-xs text-muted-foreground">
-                    {purchase.expiresAt && (
-                      <span>Son kullanım: {formatDateTr(purchase.expiresAt)}</span>
-                    )}
+                    <span data-testid="package-expires-at">
+                      Son kullanım:{" "}
+                      {purchase.expiresAt
+                        ? formatDateTr(purchase.expiresAt)
+                        : "Süresiz"}
+                    </span>
                     {packageIsUsable(purchase) && (
                       <span className="font-medium text-emerald-600 dark:text-emerald-400">
                         Kullanılabilir
@@ -155,6 +229,14 @@ export function MyServicePackages() {
                     )}
                   </div>
                   <UsageSummary purchase={purchase} />
+                  {purchaseIsLowBalance(purchase) && (
+                    <p
+                      className="mt-2 text-xs font-medium text-amber-700 dark:text-amber-400"
+                      data-testid="package-low-balance"
+                    >
+                      Bu pakette son 1 seans hakkınız kaldı.
+                    </p>
+                  )}
                 </CardContent>
               </Card>
             </Link>

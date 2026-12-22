@@ -1,8 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useShallow } from "zustand/react/shallow";
 import { api, ApiError } from "./api";
-import { extractToken, normalizeUser, useAuthStore } from "./auth";
+import { extractToken, markIntentionalLogout, normalizeUser, useAuthStore } from "./auth";
 import { appointmentsQueryKey } from "./appointments";
+import { cartQueryKey } from "./products";
 
 export const userQueryKey = ["auth", "user"];
 
@@ -90,10 +91,20 @@ export function useLogout() {
       }
     },
     onSuccess: () => {
+      markIntentionalLogout();
       endSession();
       queryClient.removeQueries({ queryKey: userQueryKey });
       queryClient.removeQueries({ queryKey: appointmentsQueryKey });
+      queryClient.invalidateQueries({ queryKey: cartQueryKey });
     },
+  });
+}
+
+/** P11-B04: yeni telefon numarasına doğrulama kodu gönderir. */
+export function useSendPhoneChangeCode() {
+  return useMutation({
+    mutationFn: (payload) =>
+      api.sendPhoneChangeCode(useAuthStore.getState().token, payload),
   });
 }
 

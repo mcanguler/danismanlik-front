@@ -1,8 +1,15 @@
 "use client";
 
+import { PasswordInput } from "@/components/ui/password-input";
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { KvkkModalLink } from "@/components/kvkk-modal";
+import { ContractAcceptance } from "@/components/contract/contract-acceptance";
+import {
+  getContractRequiredMessage,
+  isContractRequiredError,
+} from "@/lib/contracts";
 import {
   ArrowLeft,
   ArrowRight,
@@ -26,9 +33,9 @@ import {
   Video,
 } from "lucide-react";
 import { toast } from "@/components/ui/toast";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { SiteModal } from "@/components/ui/site-modal";
 import { api, ApiError } from "@/lib/api";
-import { ROLES } from "@/lib/auth";
+import { loginPath, ROLE_LABELS, ROLES } from "@/lib/auth";
 import { useAuth, useLogin, useRegister } from "@/lib/auth-hooks";
 import { PhoneInput, normalizePhoneToE164 } from "@/components/phone-input";
 import {
@@ -38,6 +45,7 @@ import {
   todayIso,
   useAvailabilityQuery,
   useCreateAppointment,
+  useWorkingDaysQuery,
 } from "@/lib/appointments";
 import {
   packageIsUsable,
@@ -52,6 +60,9 @@ import {
   TR_WEEKDAYS_SHORT,
 } from "@/lib/format";
 import { cn } from "@/lib/utils";
+
+// Randevu: ön bilgilendirme, mesafeli satış ve hizmet sözleşmesi.
+const APPOINTMENT_ITEM_TYPES = ["APPOINTMENT"];
 
 const BOOKING_MUTATION_FIELDS = [
   "customer_id",
@@ -125,30 +136,30 @@ function SlotPicker({ availabilityQuery, slots, selectedSlot, onSelectSlot }) {
             <group.icon className="size-4 text-accent-gold" />
             <span>{group.label}</span>
           </div>
-          <div className="grid grid-cols-2 gap-2.5">
+          <div className="grid grid-cols-3 sm:grid-cols-3 gap-2">
             {group.slots.map((slot) => (
-              <button
-                className={cn(
-                  "px-3.5 py-3 rounded-xl font-label-md text-label-md transition-all text-center",
-                  selectedSlot?.start === slot.start
-                    ? "bg-primary-container text-on-primary font-semibold shadow-sm"
-                    : "bg-surface-container-low text-on-surface hover:bg-blush-hover"
-                )}
-                key={slot.start}
-                onClick={() => onSelectSlot(slot)}
-                type="button"
-              >
-                {slot.label}
-              </button>
+                <button
+                    className={cn(
+                        // P17-B07: Saat düğmeleri tek satır ve eşit yükseklikte.
+                        "flex min-h-11 items-center justify-center whitespace-nowrap px-1 py-2 rounded-lg text-xs tabular-nums sm:text-sm transition-all text-center",
+                        selectedSlot?.start === slot.start
+                            ? "bg-primary-container text-on-primary font-semibold shadow-sm"
+                            : "bg-surface-container-low text-on-surface hover:bg-blush-hover"
+                    )}
+                    key={slot.start}
+                    onClick={() => onSelectSlot(slot)}
+                    type="button"
+                >
+                  {slot.label}
+                </button>
             ))}
-          </div>
-        </div>
+          </div>        </div>
       ))}
     </div>
   );
 }
 
-function MonthCalendar({ selectedDate, onSelectDate }) {
+function MonthCalendar({ selectedDate, onSelectDate, workingDays = null }) {
   const now = new Date();
   const [month, setMonth] = useState({
     year: now.getFullYear(),
@@ -174,7 +185,17 @@ function MonthCalendar({ selectedDate, onSelectDate }) {
   }
   for (let day = 1; day <= daysInMonth; day += 1) {
     const iso = `${year}-${String(monthIndex + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
-    cells.push({ key: iso, label: day, iso, disabled: iso < todayIsoStr });
+    // ISO gün numarası (1 = Pazartesi … 7 = Pazar); working_days ile aynı sözleşme.
+    const weekday = new Date(year, monthIndex, day).getDay() || 7;
+    const isPast = iso < todayIsoStr;
+    const isOffDay = Array.isArray(workingDays) && !workingDays.includes(weekday);
+    cells.push({
+      key: iso,
+      label: day,
+      iso,
+      disabled: isPast || isOffDay,
+      offDay: !isPast && isOffDay,
+    });
   }
   let nextDay = 1;
   while (cells.length % 7 !== 0) {
@@ -190,7 +211,7 @@ function MonthCalendar({ selectedDate, onSelectDate }) {
     <div className="flex flex-col">
       <div className="flex items-center justify-between py-2 mb-4">
         <button
-          className="w-9 h-9 rounded-full flex items-center justify-center text-on-surface-variant hover:bg-surface-container hover:text-primary transition-colors disabled:opacity-40 disabled:pointer-events-none"
+          className="size-11 rounded-full flex items-center justify-center text-on-surface-variant hover:bg-surface-container hover:text-primary transition-colors disabled:opacity-40 disabled:pointer-events-none"
           disabled={!canGoPrev}
           onClick={() => goMonth(-1)}
           type="button"
@@ -202,7 +223,7 @@ function MonthCalendar({ selectedDate, onSelectDate }) {
           {TR_MONTHS[monthIndex]} {year}
         </div>
         <button
-          className="w-9 h-9 rounded-full flex items-center justify-center text-on-surface-variant hover:bg-surface-container hover:text-primary transition-colors"
+          className="size-11 rounded-full flex items-center justify-center text-on-surface-variant hover:bg-surface-container hover:text-primary transition-colors"
           onClick={() => goMonth(1)}
           type="button"
           aria-label="Sonraki ay"
@@ -237,6 +258,7 @@ function MonthCalendar({ selectedDate, onSelectDate }) {
               disabled={cell.disabled}
               key={cell.key}
               onClick={() => onSelectDate(cell.iso)}
+              title={cell.offDay ? "Çalışma günü değil" : undefined}
               type="button"
             >
               {cell.label}
@@ -244,7 +266,32 @@ function MonthCalendar({ selectedDate, onSelectDate }) {
           )
         )}
       </div>
-      <div className="mt-6 p-3 rounded-xl bg-blush-surface/60 flex items-center justify-between text-body-sm font-body-sm">
+      {/* P06-B05: takvim renk açıklaması */}
+      <ul
+        aria-label="Takvim açıklaması"
+        className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-1.5 font-body-sm text-body-sm text-on-surface-variant"
+        data-testid="tarih-lejant"
+      >
+        <li className="flex items-center gap-1.5">
+          <span
+            aria-hidden="true"
+            className="size-3 rounded-sm border border-outline-variant bg-canvas-pure"
+          />
+          Müsait
+        </li>
+        <li className="flex items-center gap-1.5">
+          <span aria-hidden="true" className="size-3 rounded-sm bg-primary-container" />
+          Seçili gün
+        </li>
+        <li className="flex items-center gap-1.5">
+          <span
+            aria-hidden="true"
+            className="size-3 rounded-sm bg-surface-container-low"
+          />
+          Kapalı (geçmiş veya çalışma günü değil)
+        </li>
+      </ul>
+      <div className="mt-4 p-3 rounded-xl bg-blush-surface/60 flex items-center justify-between text-body-sm font-body-sm">
         <span className="text-on-surface-variant">Seçilen Tarih:</span>
         <span className="font-semibold text-primary">
           {selectedDate ? formatDateTrLong(selectedDate) : "—"}
@@ -254,7 +301,11 @@ function MonthCalendar({ selectedDate, onSelectDate }) {
   );
 }
 
-export function ServiceBookingWizard({ service, offerings, offeringsPending }) {
+export function ServiceBookingWizard({
+  service,
+  offerings,
+  preferredConsultant = null,
+}) {
   const { status, user } = useAuth();
   const router = useRouter();
   const create = useCreateAppointment();
@@ -264,8 +315,14 @@ export function ServiceBookingWizard({ service, offerings, offeringsPending }) {
   const isStaff = status === "authenticated" && !isCustomer;
   const authResolved = status !== "loading";
 
-  const [step, setStep] = useState(0);
-  const [selectedConsultantId, setSelectedConsultantId] = useState(null);
+  // ?danisman=<slug> ile gelindiyse danışman önceden seçilir; birden çok
+  // danışman varsa doğrudan "Tarih ve Saat" adımından başlanır (geri dönülebilir).
+  const [step, setStep] = useState(() =>
+    preferredConsultant && offerings.length > 1 ? 1 : 0
+  );
+  const [selectedConsultantId, setSelectedConsultantId] = useState(
+    preferredConsultant
+  );
   const [date, setDate] = useState("");
   const [slot, setSlot] = useState(null);
   const [slotError, setSlotError] = useState(null);
@@ -285,6 +342,8 @@ export function ServiceBookingWizard({ service, offerings, offeringsPending }) {
   const [customerServicePackageId, setCustomerServicePackageId] = useState(null);
   const [createdAppointment, setCreatedAppointment] = useState(null);
   const [success, setSuccess] = useState(false);
+  const [contractAccepted, setContractAccepted] = useState(false);
+  const [kvkkAccepted, setKvkkAccepted] = useState(false);
 
   const login = useLogin();
   const register = useRegister();
@@ -331,15 +390,28 @@ export function ServiceBookingWizard({ service, offerings, offeringsPending }) {
 
   const selectedOffering =
     offerings.find(
-      (item) => String(item.consultant.id) === String(selectedConsultantId)
+      (item) =>
+        String(item.consultant.slug ?? "") === String(selectedConsultantId) ||
+        String(item.consultant.id) === String(selectedConsultantId)
     ) ?? (offerings.length === 1 ? offerings[0] : null);
 
   const availabilityQuery = useAvailabilityQuery({
-    consultantId: selectedOffering?.consultant.id ?? null,
-    serviceId: service?.id ?? null,
+    consultantId:
+      selectedOffering?.consultant.slug ??
+      selectedOffering?.consultant.id ??
+      null,
+    serviceId: selectedOffering?.offering.service_id ?? service?.id ?? null,
     date: date || null,
   });
   const slots = availabilityQuery.data ?? [];
+  const workingDaysQuery = useWorkingDaysQuery({
+    consultantId:
+      selectedOffering?.consultant.slug ??
+      selectedOffering?.consultant.id ??
+      null,
+    serviceId: selectedOffering?.offering.service_id ?? service?.id ?? null,
+  });
+  const workingDays = workingDaysQuery.data ?? null;
 
   const steps = useMemo(() => {
     const list = [];
@@ -506,38 +578,59 @@ export function ServiceBookingWizard({ service, offerings, offeringsPending }) {
     );
   };
 
-  const startAppointmentPayment = (appointmentId) => {
-    createOrder.mutate(
-      {
+  const startAppointmentPayment = async (appointmentId, existingOrderId = null) => {
+    // P06-B08: Backend randevuyla birlikte siparişi atomik açtıysa
+    // (`order_id`) ikinci sipariş isteği atılmadan ödeme sayfasına gidilir.
+    if (existingOrderId) {
+      router.push(`/odeme/${existingOrderId}`);
+      return;
+    }
+    let order;
+    try {
+      order = await createOrder.mutateAsync({
         items: [{ item_type: "APPOINTMENT", item_id: appointmentId }],
-      },
-      {
-        onSuccess: (order) => {
-          router.push(`/odeme/${order.id}`);
-        },
-        onError: (error) => {
-          toast.add({
-            title: "Ödeme başlatılamadı",
-            description:
-              error?.message ??
-              "Sipariş oluşturulurken bir sorun oluştu, tekrar deneyin.",
-            type: "error",
-          });
-        },
-      }
-    );
+        // Sözleşmeler Özet ve Onay adımında onaylandı; aktif sözleşme varken
+        // backend sipariş oluştururken de bu onayı ister.
+        contract_accepted: true,
+      });
+    } catch (error) {
+      toast.add({
+        title: "Ödeme başlatılamadı",
+        description:
+          error?.message ??
+          "Sipariş oluşturulurken bir sorun oluştu, tekrar deneyin.",
+        type: "error",
+      });
+      return;
+    }
+    try {
+      router.push(`/odeme/${order.id}`);
+    } catch (error) {
+      console.error("Ödeme sayfasına yönlendirilemedi", error);
+    }
   };
 
   const handleBooking = () => {
     if (!selectedOffering) return;
     if (isGuest) {
-      router.push("/login");
+      router.push(loginPath());
       return;
     }
     if (!isCustomer) return;
+    // Özeti ve Onay adımındaki onaylar işaretlenmeden randevu oluşturma
+    // unless backend zamanı; backend validation'da korumalı.
+    if (!contractAccepted || !kvkkAccepted) {
+      toast.add({
+        title: "Onay eksik",
+        description:
+          "Devam etmek için satış sözleşmesini ve KVKK aydınlatma metnini onaylayın.",
+        type: "info",
+      });
+      return;
+    }
 
     if (createdAppointment && !selectedPackage) {
-      startAppointmentPayment(createdAppointment.id);
+      startAppointmentPayment(createdAppointment.id, createdAppointment.orderId);
       return;
     }
 
@@ -549,6 +642,8 @@ export function ServiceBookingWizard({ service, offerings, offeringsPending }) {
         start_at: `${date} ${slot.start}:00`,
         end_at: slot.end ? `${date} ${slot.end}:00` : `${date} ${slot.start}:00`,
         notes: notes.trim() ? notes.trim() : null,
+        contract_accepted: true,
+        kvkk_accepted: true,
         ...(selectedPackage
           ? { customer_service_package_id: selectedPackage.id }
           : {}),
@@ -572,7 +667,7 @@ export function ServiceBookingWizard({ service, offerings, offeringsPending }) {
             type: "info",
           });
           setCreatedAppointment(appointment ?? null);
-          startAppointmentPayment(appointment.id);
+          startAppointmentPayment(appointment.id, appointment.orderId);
         },
         onError: (error) => {
           if (error instanceof ApiError && error.status === 401) {
@@ -580,7 +675,7 @@ export function ServiceBookingWizard({ service, offerings, offeringsPending }) {
               title: "Oturumunuz sona erdi, lütfen tekrar giriş yapın.",
               type: "error",
             });
-            router.push("/login");
+            router.push(loginPath());
             return;
           }
           const fieldErrors = {};
@@ -631,6 +726,9 @@ export function ServiceBookingWizard({ service, offerings, offeringsPending }) {
     );
   };
 
+  // Hizmeti veren aktif danışman yoksa takvim açılmaz (boş durum üst bileşende).
+  if (offerings.length === 0) return null;
+
   if (success) {
     return (
       <div className="bg-canvas-pure rounded-2xl shadow-[0_8px_30px_rgba(92,29,36,0.04)] p-10 flex flex-col items-center text-center gap-4">
@@ -669,7 +767,8 @@ export function ServiceBookingWizard({ service, offerings, offeringsPending }) {
         <div className="p-4 rounded-xl bg-surface-container-low flex items-start gap-3">
           <Info className="size-5 text-accent-gold flex-shrink-0 mt-0.5" />
           <p className="font-body-sm text-body-sm text-on-secondary-fixed-variant">
-            Bu sayfa danışan randevuları içindir. {user?.role} hesabıyla giriş
+            Bu sayfa danışan randevuları içindir.{" "}
+            {ROLE_LABELS[user?.role] ?? user?.role} hesabıyla giriş
             yaptınız; randevu oluşturmak için{" "}
             <Link
               className="font-semibold text-primary underline underline-offset-4"
@@ -747,7 +846,11 @@ export function ServiceBookingWizard({ service, offerings, offeringsPending }) {
                           : "border-border-delicate bg-canvas-cream hover:bg-blush-surface/40"
                       )}
                       key={item.consultant.id}
-                      onClick={() => handleSelectConsultant(item.consultant.id)}
+                      onClick={() =>
+                        handleSelectConsultant(
+                          item.consultant.slug ?? item.consultant.id
+                        )
+                      }
                       type="button"
                     >
                       <div className="w-14 h-14 rounded-full bg-primary-container text-on-primary flex items-center justify-center font-title-md text-title-md font-semibold overflow-hidden flex-shrink-0">
@@ -789,7 +892,7 @@ export function ServiceBookingWizard({ service, offerings, offeringsPending }) {
               </div>
               <div className="px-6 lg:px-8 py-5 bg-surface-container-low/50 flex items-center justify-end gap-4">
                 <button
-                  className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-8 py-3.5 rounded-xl bg-primary-container text-on-primary font-label-lg text-label-lg shadow-md hover:bg-burgundy-light transition-all disabled:opacity-50 disabled:pointer-events-none"
+                  className="w-full sm:w-auto sm:shrink-0 whitespace-nowrap inline-flex items-center justify-center gap-2 px-8 py-3.5 rounded-xl bg-primary-container text-on-primary font-label-lg text-label-lg shadow-md hover:bg-burgundy-light transition-all disabled:opacity-50 disabled:pointer-events-none"
                   disabled={!selectedOffering}
                   onClick={() => setStep(step + 1)}
                   type="button"
@@ -820,6 +923,7 @@ export function ServiceBookingWizard({ service, offerings, offeringsPending }) {
                     <MonthCalendar
                       selectedDate={date}
                       onSelectDate={handleSelectDate}
+                      workingDays={workingDays}
                     />
                   </div>
                   <div className="lg:col-span-6 flex flex-col">
@@ -857,7 +961,7 @@ export function ServiceBookingWizard({ service, offerings, offeringsPending }) {
                     )}
                     <div className="mt-6 p-3 rounded-xl bg-blush-surface/60 flex items-center justify-between text-body-sm font-body-sm">
                       <span className="text-on-surface-variant">
-                        Seçilen Saat Dilimi:
+                        Seçilen Saat:
                       </span>
                       <span className="font-semibold text-primary">
                         {slot?.label ?? "—"}
@@ -936,16 +1040,17 @@ export function ServiceBookingWizard({ service, offerings, offeringsPending }) {
                     )}
                   </div>
                 </div>
-                <div className="px-6 lg:px-8 py-5 bg-surface-container-low/50 flex flex-col sm:flex-row items-center justify-between gap-4">
-                  <div className="flex items-center gap-2 font-body-sm text-body-sm text-secondary">
+                <div className="px-6 lg:px-8 py-5 bg-surface-container-low/50 flex flex-col md:flex-row items-center justify-between gap-4">
+                  <div className="flex min-w-0 items-center gap-2 font-body-sm text-body-sm text-secondary md:flex-1">
                     <ShieldCheck className="size-4 text-accent-gold shrink-0" />
                     <span>
-                      Seçilen seans saati 15 dakika boyunca sizin adınıza
-                      rezerve edilir.
+                      Ödeme adımına geçtiğinizde seçtiğiniz saat 15 dakika
+                      boyunca sizin adınıza ayrılır. Bu süre içinde ödeme
+                      tamamlanmazsa talep iptal edilir ve saat yeniden açılır.
                     </span>
                   </div>
                   <button
-                    className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-8 py-3.5 rounded-xl bg-primary-container text-on-primary font-label-lg text-label-lg shadow-md hover:bg-burgundy-light transition-all"
+                    className="w-full md:w-auto md:shrink-0 whitespace-nowrap inline-flex items-center justify-center gap-2 px-8 py-3.5 rounded-xl bg-primary-container text-on-primary font-label-lg text-label-lg shadow-md hover:bg-burgundy-light transition-all"
                     onClick={handleDatetimeContinue}
                     type="button"
                   >
@@ -1016,23 +1121,22 @@ export function ServiceBookingWizard({ service, offerings, offeringsPending }) {
                       className="block font-label-md text-label-md text-primary font-semibold"
                       htmlFor="booking-guest-phone"
                     >
-                      Telefon Numaranız (WhatsApp){" "}
+                      Telefon Numaranız{" "}
                       <span className="text-error">*</span>
                     </label>
                     <PhoneInput
                       autoComplete="tel"
                       id="booking-guest-phone"
-                      inputClassName="h-auto rounded-xl border-0 bg-canvas-cream px-4 py-3 text-on-surface font-body-md text-body-md placeholder:text-outline transition-all focus-visible:bg-canvas-pure focus-visible:ring-2 focus-visible:ring-ring/40"
+                      inputClassName="h-auto rounded-xl border-0 bg-canvas-cream px-4 py-3 text-on-surface font-body-md text-body-md md:text-body-md placeholder:text-outline transition-all focus-visible:bg-canvas-pure focus-visible:ring-2 focus-visible:ring-ring/40"
                       onChange={(value) => {
                         setPhoneCheck({ status: "idle" });
                         setGuest((current) => ({ ...current, phone: value }));
                       }}
-                      selectClassName="h-auto w-auto self-stretch rounded-xl border-0 bg-canvas-cream px-3 text-on-surface font-body-md text-body-md transition-all focus-visible:ring-2 focus-visible:ring-ring/50"
+                      selectClassName="w-auto rounded-xl border-0 bg-canvas-cream px-3 text-on-surface font-body-md text-body-md transition-all focus-visible:ring-2 focus-visible:ring-ring/50"
                       value={guest.phone}
                     />
                     <p className="font-body-sm text-body-sm text-secondary">
-                      Seans Zoom bağlantısı ve SMS teyidi bu numaraya
-                      iletilecektir.
+                        Numaranız üyelik ve randevu takibi için kullanılacaktır. Lütfen doğru bir numara girin.
                     </p>
                     {guestErrors.phone && (
                       <p className="font-body-sm text-body-sm text-error">
@@ -1082,7 +1186,8 @@ export function ServiceBookingWizard({ service, offerings, offeringsPending }) {
                           >
                             Şifre Belirleyin <span className="text-error">*</span>
                           </label>
-                          <input
+                          <PasswordInput
+                            toggleClassName="text-outline hover:text-primary"
                             autoComplete="new-password"
                             className="w-full px-4 py-3 rounded-xl bg-canvas-pure text-on-surface placeholder:text-outline font-body-md text-body-md outline-none border border-border-delicate transition-all focus:border-primary-container/40"
                             id="booking-guest-password"
@@ -1093,7 +1198,6 @@ export function ServiceBookingWizard({ service, offerings, offeringsPending }) {
                               }))
                             }
                             placeholder="En az 8 karakter"
-                            type="password"
                             value={guest.password}
                           />
                           {guestErrors.password && (
@@ -1109,7 +1213,8 @@ export function ServiceBookingWizard({ service, offerings, offeringsPending }) {
                           >
                             Şifre Tekrarı <span className="text-error">*</span>
                           </label>
-                          <input
+                          <PasswordInput
+                            toggleClassName="text-outline hover:text-primary"
                             autoComplete="new-password"
                             className="w-full px-4 py-3 rounded-xl bg-canvas-pure text-on-surface placeholder:text-outline font-body-md text-body-md outline-none border border-border-delicate transition-all focus:border-primary-container/40"
                             id="booking-guest-password-confirmation"
@@ -1120,7 +1225,6 @@ export function ServiceBookingWizard({ service, offerings, offeringsPending }) {
                               }))
                             }
                             placeholder="Şifrenizi tekrar girin"
-                            type="password"
                             value={guest.passwordConfirmation}
                           />
                           {guestErrors.passwordConfirmation && (
@@ -1194,9 +1298,7 @@ export function ServiceBookingWizard({ service, offerings, offeringsPending }) {
                       type="checkbox"
                     />
                     <span className="font-body-sm text-body-sm text-on-surface-variant">
-                      <a className="underline hover:text-primary-container" href="#">
-                        KVKK Aydınlatma Metni
-                      </a>
+                      <KvkkModalLink className="underline hover:text-primary-container" />
                       &apos;ni ve{" "}
                       <a className="underline hover:text-primary-container" href="#">
                         Kişisel Verilerin Korunması ve Gizlilik Sözleşmesi
@@ -1207,7 +1309,7 @@ export function ServiceBookingWizard({ service, offerings, offeringsPending }) {
                 </div>
                 <div className="pt-6 flex flex-col sm:flex-row items-center justify-between gap-4">
                   <button
-                    className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-3 rounded-xl bg-surface-container text-on-surface font-label-lg text-label-lg hover:bg-surface-container-high transition-colors"
+                    className="w-full sm:w-auto sm:shrink-0 whitespace-nowrap inline-flex items-center justify-center gap-2 px-6 py-3 rounded-xl bg-surface-container text-on-surface font-label-lg text-label-lg hover:bg-surface-container-high transition-colors"
                     onClick={() => setStep(datetimeStep)}
                     type="button"
                   >
@@ -1215,7 +1317,7 @@ export function ServiceBookingWizard({ service, offerings, offeringsPending }) {
                     <span>Tarih Değiştir</span>
                   </button>
                   <button
-                    className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-8 py-3.5 rounded-xl bg-primary-container text-on-primary font-label-lg text-label-lg shadow-md hover:bg-burgundy-light transition-all disabled:opacity-60 disabled:pointer-events-none"
+                    className="w-full sm:w-auto sm:shrink-0 whitespace-nowrap inline-flex items-center justify-center gap-2 px-8 py-3.5 rounded-xl bg-primary-container text-on-primary font-label-lg text-label-lg shadow-md hover:bg-burgundy-light transition-all disabled:opacity-60 disabled:pointer-events-none"
                     disabled={
                       register.isPending ||
                       (phoneCheck.status === "free" && !phoneValid)
@@ -1374,10 +1476,22 @@ export function ServiceBookingWizard({ service, offerings, offeringsPending }) {
                             ? ` (${selectedOffering.offering.duration} dk)`
                             : ""}
                         </span>
-                        <span className="text-on-surface font-medium">
-                          {formatPrice(selectedOffering?.offering.price) ??
-                            "—"}
-                        </span>
+                        {selectedPackage ? (
+                          <span className="flex items-center gap-2">
+                            <span className="text-on-surface-variant line-through">
+                              {formatPrice(selectedOffering?.offering.price) ??
+                                "—"}
+                            </span>
+                            <span className="text-emerald-700 font-medium">
+                              Paketten
+                            </span>
+                          </span>
+                        ) : (
+                          <span className="text-on-surface font-medium">
+                            {formatPrice(selectedOffering?.offering.price) ??
+                              "—"}
+                          </span>
+                        )}
                       </div>
                       <div className="flex justify-between text-on-surface-variant">
                         <span>Hizmet &amp; Güvenli Altyapı</span>
@@ -1413,21 +1527,36 @@ export function ServiceBookingWizard({ service, offerings, offeringsPending }) {
                         <span className="font-title-md text-title-md font-semibold">
                           Toplam Tutar:
                         </span>
-                        <span className="font-headline-sm text-headline-sm font-bold text-primary-container">
-                          {formatPrice(selectedOffering?.offering.price) ??
-                            "—"}
+                        <span
+                          className="font-headline-sm text-headline-sm font-bold text-primary-container"
+                          data-testid="booking-total-amount"
+                        >
+                          {selectedPackage
+                            ? "0 TL"
+                            : (formatPrice(selectedOffering?.offering.price) ??
+                              "—")}
                         </span>
                       </div>
+                      {selectedPackage && (
+                        <p
+                          className="text-right text-emerald-700 font-medium"
+                          data-testid="booking-total-package-note"
+                        >
+                          Paketinizden karşılanır; ödeme alınmaz.
+                        </p>
+                      )}
                     </div>
-                    <div className="p-3 rounded-xl bg-surface-container flex items-center justify-between font-label-sm text-label-sm text-secondary">
-                      <span className="flex items-center gap-1.5">
-                        <Lock className="size-4 text-accent-gold" />
-                        256-Bit SSL Korumalı Ödeme
-                      </span>
-                      <span className="font-bold tracking-wider text-primary">
-                        GÜVENLİ
-                      </span>
-                    </div>
+                    {!selectedPackage && (
+                      <div className="p-3 rounded-xl bg-surface-container flex items-center justify-between font-label-sm text-label-sm text-secondary">
+                        <span className="flex items-center gap-1.5">
+                          <Lock className="size-4 text-accent-gold" />
+                          256-Bit SSL Korumalı Ödeme
+                        </span>
+                        <span className="font-bold tracking-wider text-primary">
+                          GÜVENLİ
+                        </span>
+                      </div>
+                    )}
                     {isGuest && (
                       <div className="p-3 rounded-xl bg-blush-surface text-on-secondary-fixed-variant font-body-sm text-body-sm flex items-start gap-2">
                         <Info className="size-4 text-primary-container flex-shrink-0 mt-0.5" />
@@ -1474,7 +1603,10 @@ export function ServiceBookingWizard({ service, offerings, offeringsPending }) {
                           className="self-start rounded-full bg-primary-container px-5 py-2 font-label-md text-label-md font-semibold text-on-primary hover:bg-burgundy-light transition-all"
                           disabled={createOrder.isPending}
                           onClick={() =>
-                            startAppointmentPayment(createdAppointment.id)
+                            startAppointmentPayment(
+                              createdAppointment.id,
+                              createdAppointment.orderId
+                            )
                           }
                           type="button"
                         >
@@ -1485,29 +1617,60 @@ export function ServiceBookingWizard({ service, offerings, offeringsPending }) {
                       </div>
                     )}
                     {isCustomer && (
-                      <button
-                        className="w-full inline-flex items-center justify-center gap-3 px-8 py-4 rounded-xl bg-primary-container text-on-primary font-label-lg text-label-lg shadow-lg hover:bg-burgundy-light transition-all transform hover:-translate-y-0.5 disabled:opacity-60 disabled:pointer-events-none"
-                        disabled={create.isPending || createOrder.isPending}
-                        onClick={handleBooking}
-                        type="button"
-                      >
-                        {create.isPending || createOrder.isPending ? (
-                          <LoaderCircle className="size-5 animate-spin" />
-                        ) : selectedPackage ? (
-                          <CircleCheck className="size-5" />
-                        ) : (
-                          <CreditCard className="size-5" />
+                      <>
+                        <div className="flex flex-col gap-2">
+                          <ContractAcceptance
+                            itemTypes={APPOINTMENT_ITEM_TYPES}
+                            onCheckedChange={setContractAccepted}
+                          />
+                          <div className="rounded-xl border border-primary/20 bg-primary/5 p-4">
+                            <label className="flex cursor-pointer items-start gap-3">
+                              <input
+                                checked={kvkkAccepted}
+                                className="mt-0.5 h-4 w-4 shrink-0 cursor-pointer rounded accent-burgundy-light"
+                                onChange={(event) =>
+                                  setKvkkAccepted(event.target.checked)
+                                }
+                                type="checkbox"
+                              />
+                              <span className="text-sm leading-snug text-foreground">
+                                <KvkkModalLink className="font-semibold text-primary underline underline-offset-2 hover:text-burgundy-light" />{" "}
+                                okudum ve onaylıyorum.
+                              </span>
+                            </label>
+                          </div>
+                        </div>
+                        {isCustomer && (
+                          <button
+                            className="w-full inline-flex items-center justify-center gap-3 px-8 py-4 rounded-xl bg-primary-container text-on-primary font-label-lg text-label-lg shadow-lg hover:bg-burgundy-light transition-all transform hover:-translate-y-0.5 disabled:opacity-60 disabled:pointer-events-none"
+                            disabled={
+                              create.isPending ||
+                              createOrder.isPending ||
+                              !contractAccepted ||
+                              !kvkkAccepted
+                            }
+                            onClick={handleBooking}
+                            type="button"
+                          >
+                            {create.isPending || createOrder.isPending ? (
+                              <LoaderCircle className="size-5 animate-spin" />
+                            ) : selectedPackage ? (
+                              <CircleCheck className="size-5" />
+                            ) : (
+                              <CreditCard className="size-5" />
+                            )}
+                            <span>
+                              {create.isPending || createOrder.isPending
+                                ? selectedPackage
+                                  ? "Randevu oluşturuluyor..."
+                                  : "Ödeme ekranına geçiliyor..."
+                                : selectedPackage
+                                  ? "Randevuyu Onayla"
+                                  : "Ödemeye Geç ve Randevuyu Oluştur"}
+                            </span>
+                          </button>
                         )}
-                        <span>
-                          {create.isPending || createOrder.isPending
-                            ? selectedPackage
-                              ? "Randevu oluşturuluyor..."
-                              : "Ödeme ekranına geçiliyor..."
-                            : selectedPackage
-                              ? "Randevuyu Onayla"
-                              : "Ödemeye Geç ve Randevuyu Oluştur"}
-                        </span>
-                      </button>
+                      </>
                     )}
                     {isGuest && (
                       <button
@@ -1534,18 +1697,20 @@ export function ServiceBookingWizard({ service, offerings, offeringsPending }) {
           </div>
         )}
 
-        <Dialog onOpenChange={setLoginOpen} open={loginOpen}>
-        <DialogContent className="max-w-md gap-5 rounded-2xl border-0 bg-canvas-pure p-6 shadow-[0_8px_30px_rgba(92,29,36,0.08)] sm:p-8">
-          <DialogHeader className="gap-1.5">
-            <DialogTitle className="font-title-lg text-title-lg font-semibold text-primary">
-              Üye Girişi
-            </DialogTitle>
-            <DialogDescription className="font-body-sm text-body-sm text-on-surface-variant">
+        <SiteModal
+          description={
+            <>
               <span className="font-semibold text-primary">{phoneE164}</span>{" "}
               numarası sistemde kayıtlı görünüyor. Şifrenizle giriş yapın,
               randevunuza kaldığınız yerden devam edin.
-            </DialogDescription>
-          </DialogHeader>
+            </>
+          }
+          icon={Lock}
+          onOpenChange={setLoginOpen}
+          open={loginOpen}
+          size="sm"
+          title="Üye Girişi"
+        >
           <form className="space-y-4" onSubmit={handleQuickLogin} noValidate>
             <div className="space-y-2">
               <label
@@ -1554,14 +1719,14 @@ export function ServiceBookingWizard({ service, offerings, offeringsPending }) {
               >
                 Şifreniz
               </label>
-              <input
+              <PasswordInput
+                toggleClassName="text-outline hover:text-primary"
                 autoComplete="current-password"
                 autoFocus
                 className="w-full px-4 py-3 rounded-xl border border-border-delicate bg-canvas-cream text-on-surface placeholder:text-outline font-body-md text-body-md outline-none transition-all focus:border-primary-container/40 focus:bg-canvas-pure"
                 id="quick-login-password"
                 onChange={(event) => setLoginPassword(event.target.value)}
                 placeholder="Şifrenizi girin"
-                type="password"
                 value={loginPassword}
               />
               {loginError && (
@@ -1591,8 +1756,7 @@ export function ServiceBookingWizard({ service, offerings, offeringsPending }) {
               <span>{login.isPending ? "Giriş yapılıyor..." : "Giriş Yap ve Devam Et"}</span>
             </button>
           </form>
-        </DialogContent>
-      </Dialog>
+        </SiteModal>
     </div>
   );
 }

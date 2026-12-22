@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { useRouter } from "next/navigation";
 import { CircleAlert, LoaderCircle, Pencil, Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -24,7 +25,18 @@ import {
 import { ApiError } from "@/lib/api";
 import { toast } from "@/components/ui/toast";
 import { dayLabel, useBreaksQuery, useDeleteBreak } from "@/lib/breaks";
-import { BreakFormDialog } from "@/components/breaks/break-form-dialog";
+import { useUrlFilters } from "@/lib/use-url-filters";
+import {
+  BREAK_HELP_TEXT,
+  compareByDayAndTime,
+  filterByConsultant,
+} from "@/lib/schedule-form";
+import {
+  ConsultantFilterSelect,
+  ScheduleHelpText,
+} from "@/components/schedule/schedule-fields";
+
+const LIST_PATH = "/dashboard/admin/molalar";
 
 function getErrorMessage(error) {
   if (error instanceof ApiError) return error.message;
@@ -32,12 +44,19 @@ function getErrorMessage(error) {
 }
 
 export function BreaksManager() {
-  const [dialogState, setDialogState] = useState(null);
+  const router = useRouter();
   const [deleting, setDeleting] = useState(null);
   const deleteMutation = useDeleteBreak();
 
-  const query = useBreaksQuery();
-  const breaks = query.data ?? [];
+  const [filters, setFilters] = useUrlFilters({ consultant_id: "" });
+  const consultantId = filters.consultant_id;
+
+  const query = useBreaksQuery(
+    consultantId ? { consultant_id: consultantId } : {}
+  );
+  const breaks = [...filterByConsultant(query.data ?? [], consultantId)].sort(
+    compareByDayAndTime
+  );
 
   const handleDelete = () => {
     if (!deleting) return;
@@ -58,7 +77,7 @@ export function BreaksManager() {
   };
 
   return (
-    <div className="mx-auto w-full max-w-5xl flex-1 px-4 py-6">
+    <div className="w-full flex-1 px-4 py-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-xl font-semibold tracking-tight">Molalar</h1>
@@ -69,11 +88,22 @@ export function BreaksManager() {
         <Button
           size="lg"
           className="h-10"
-          onClick={() => setDialogState({ breakItem: null })}
+          onClick={() => router.push(`${LIST_PATH}/yeni`)}
         >
           <Plus className="size-4" />
           Yeni Mola
         </Button>
+      </div>
+
+      <ScheduleHelpText className="mt-3">{BREAK_HELP_TEXT}</ScheduleHelpText>
+
+      <div className="mt-4 flex flex-wrap items-center gap-2">
+        <ConsultantFilterSelect
+          value={consultantId}
+          onChange={(value) =>
+            setFilters((current) => ({ ...current, consultant_id: value }))
+          }
+        />
       </div>
 
       <div className="mt-4">
@@ -103,7 +133,7 @@ export function BreaksManager() {
             </p>
             <Button
               variant="outline"
-              onClick={() => setDialogState({ breakItem: null })}
+              onClick={() => router.push(`${LIST_PATH}/yeni`)}
             >
               <Plus className="size-4" />
               Yeni Mola
@@ -144,7 +174,9 @@ export function BreaksManager() {
                           <Button
                             variant="ghost"
                             size="icon-sm"
-                            onClick={() => setDialogState({ breakItem: item })}
+                            onClick={() =>
+                              router.push(`${LIST_PATH}/${item.id}`)
+                            }
                             aria-label={`${item.consultantName} ${dayLabel(item.day_of_week)} molayı düzenle`}
                           >
                             <Pencil className="size-4" />
@@ -190,7 +222,7 @@ export function BreaksManager() {
                       size="sm"
                       variant="outline"
                       className="h-9 flex-1"
-                      onClick={() => setDialogState({ breakItem: item })}
+                      onClick={() => router.push(`${LIST_PATH}/${item.id}`)}
                     >
                       <Pencil className="size-3.5" />
                       Düzenle
@@ -211,15 +243,6 @@ export function BreaksManager() {
           </>
         )}
       </div>
-
-      <BreakFormDialog
-        key={dialogState ? (dialogState.breakItem?.id ?? "new") : "closed"}
-        open={Boolean(dialogState)}
-        breakItem={dialogState?.breakItem ?? null}
-        onOpenChange={(open) => {
-          if (!open) setDialogState(null);
-        }}
-      />
 
       <AlertDialog
         open={Boolean(deleting)}

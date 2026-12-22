@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, ApiError } from "./api";
 import { useAuthStore } from "./auth";
+import { consultantKey } from "./consultants";
 import { normalizeConsultant } from "./consultants";
 
 export const consultantServicesQueryKey = ["consultant-services"];
@@ -46,33 +47,37 @@ export function useConsultantServicesQuery(filters = {}, options = {}) {
   });
 }
 
-export function useConsultantServiceOptionsQuery(consultantId) {
+export function useConsultantServiceOptionsQuery(consultant) {
   const token = useToken();
+  const key = consultantKey(consultant);
 
   return useQuery({
-    queryKey: [...consultantServicesQueryKey, "by-consultant", consultantId],
+    queryKey: [...consultantServicesQueryKey, "by-consultant", key],
     queryFn: async () => {
       const payload = await api.consultantServicesForConsultant(
         token,
-        consultantId
+        key
       );
       const data = payload?.data ?? payload;
       if (!Array.isArray(data)) {
         throw new ApiError("Beklenmeyen yanıt formatı");
       }
-      return data.map((item) => ({
-        id: item.id,
-        consultant_id: item.consultant_id,
-        service_id: item.service_id,
-        name:
-          item.service?.name ??
-          item.service_name ??
-          `Hizmet #${item.service_id}`,
-        duration: item.duration ?? 0,
-        price: item.price ?? 0,
-      }));
+      return data
+        .filter((item) => item.is_active === undefined || Boolean(item.is_active))
+        .map((item) => ({
+          id: item.id,
+          consultant_id: item.consultant_id,
+          service_id: item.service_id,
+          name:
+            item.service?.name ??
+            item.service_name ??
+            `Hizmet #${item.service_id}`,
+          duration: item.duration ?? 0,
+          break_duration: item.break_duration ?? 0,
+          price: item.price ?? 0,
+        }));
     },
-    enabled: Boolean(consultantId),
+    enabled: Boolean(key),
     retry: false,
   });
 }
@@ -94,7 +99,7 @@ export function useConsultantServiceOfferingsQuery(serviceId) {
           try {
             const payload = await api.consultantServicesForConsultant(
               null,
-              consultant.id
+              consultant.slug
             );
             const data = payload?.data ?? payload;
             if (!Array.isArray(data)) return null;
@@ -107,6 +112,7 @@ export function useConsultantServiceOfferingsQuery(serviceId) {
             return {
               consultant: {
                 id: consultant.id,
+                slug: consultant.slug ?? null,
                 name: consultant.name,
                 title: consultant.title ?? "",
                 profileImage: consultant.profile_image ?? null,
@@ -136,9 +142,10 @@ export function useCreateConsultantService() {
 
   return useMutation({
     mutationFn: (payload) => api.createConsultantService(token, payload),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: consultantServicesQueryKey });
-    },
+    // P05-B07: Promise döndürülür; TanStack mutasyonu yenileme bitene kadar
+    // "pending" kalır ve listeye dönüldüğünde eski değer görünmez.
+    onSuccess: () =>
+      queryClient.invalidateQueries({ queryKey: consultantServicesQueryKey }),
   });
 }
 
@@ -149,9 +156,10 @@ export function useUpdateConsultantService() {
   return useMutation({
     mutationFn: ({ id, payload }) =>
       api.updateConsultantService(token, id, payload),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: consultantServicesQueryKey });
-    },
+    // P05-B07: Promise döndürülür; TanStack mutasyonu yenileme bitene kadar
+    // "pending" kalır ve listeye dönüldüğünde eski değer görünmez.
+    onSuccess: () =>
+      queryClient.invalidateQueries({ queryKey: consultantServicesQueryKey }),
   });
 }
 
@@ -161,8 +169,9 @@ export function useDeleteConsultantService() {
 
   return useMutation({
     mutationFn: (id) => api.deleteConsultantService(token, id),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: consultantServicesQueryKey });
-    },
+    // P05-B07: Promise döndürülür; TanStack mutasyonu yenileme bitene kadar
+    // "pending" kalır ve listeye dönüldüğünde eski değer görünmez.
+    onSuccess: () =>
+      queryClient.invalidateQueries({ queryKey: consultantServicesQueryKey }),
   });
 }

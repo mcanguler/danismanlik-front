@@ -3,18 +3,25 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { CircleAlert, LoaderCircle } from "lucide-react";
+import { CalendarX2, CircleAlert, LoaderCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { SiteConfirmModal } from "@/components/ui/site-modal";
 import { ApiError } from "@/lib/api";
 import { toast } from "@/components/ui/toast";
-import { useAuthStore } from "@/lib/auth";
+import { ROLES, useAuthStore } from "@/lib/auth";
+import { useAuth } from "@/lib/auth-hooks";
 import {
   APPOINTMENT_STATUSES,
   APPOINTMENT_STATUS_LABELS,
+  allowedAppointmentStatuses,
+  appointmentStatusLabel,
+  awaitingPayment,
   formatDateLabel,
+  splitConsentStamp,
   formatTimeLabel,
   getErrorMessage,
   useAppointmentQuery,
@@ -32,42 +39,94 @@ const STATUS_OPTIONS = [
   APPOINTMENT_STATUSES.CANCELLED,
 ];
 
+const EDITABLE_FIELDS = ["notes", "status", "meeting_url"];
+
+const MEETING_URL_ERROR = "Görüşme linki geçerli bir https:// adresi olmalı.";
+
 function fieldErrorsFromApiError(error) {
   if (!(error instanceof ApiError) || !error.errors) return {};
   const fieldErrors = {};
   for (const [field, messages] of Object.entries(error.errors)) {
-    if (!["notes", "status"].includes(field)) continue;
+    if (!EDITABLE_FIELDS.includes(field)) continue;
     fieldErrors[field] = Array.isArray(messages) ? messages[0] : messages;
   }
   return fieldErrors;
 }
 
+function isValidMeetingUrl(value) {
+  if (!value) return true;
+  try {
+    const url = new URL(value);
+    return url.protocol === "https:" && value.length <= 500;
+  } catch {
+    return false;
+  }
+}
+
+/** P05-B09 / P06-B01: Durum alanının altındaki açıklama. */
+function statusHelpText(appointment, allowed) {
+  if (
+    appointment.status === APPOINTMENT_STATUSES.COMPLETED ||
+    appointment.status === APPOINTMENT_STATUSES.CANCELLED
+  ) {
+    return "Bu randevunun durumu artık değiştirilemez; yalnızca notu düzenleyebilirsiniz.";
+  }
+  if (awaitingPayment(appointment)) {
+    return "Bu randevunun ödemesi bekleniyor. Ödeme tamamlandığında randevu otomatik olarak onaylanır.";
+  }
+  if (
+    appointment.status === APPOINTMENT_STATUSES.CONFIRMED &&
+    !allowed.includes(APPOINTMENT_STATUSES.COMPLETED)
+  ) {
+    return "Randevu saati geldikten sonra “Tamamlandı” olarak işaretleyebilirsiniz.";
+  }
+  return null;
+}
+
 function EditFormContent({ appointment }) {
   const router = useRouter();
+  const { user } = useAuth();
   const endSession = useAuthStore((state) => state.endSession);
   const update = useUpdateAppointment();
+  // P06-B10: Kayıttan sonra role göre randevu listesine dönülür.
+  const listPath =
+    user?.role === ROLES.ADMIN ? "/dashboard/admin/randevular" : "/appointments";
+
+  const [now] = useState(() => Date.now());
+  const allowedStatuses = allowedAppointmentStatuses(appointment, now);
+  const statusLocked = allowedStatuses.length <= 1;
+  const helpText = statusHelpText(appointment, allowedStatuses);
 
   const [status, setStatus] = useState(appointment.status);
-  const [notes, setNotes] = useState(appointment.notes ?? "");
+  // Sözleşme onayı damgası düzenleme alanında gösterilmez, kayıtta korunur.
+  const [{ text: initialNotes, stamp: consentStamp }] = useState(() =>
+    splitConsentStamp(appointment.notes)
+  );
+  const [notes, setNotes] = useState(initialNotes);
+  const [meetingUrl, setMeetingUrl] = useState(appointment.meetingUrl ?? "");
   const [errors, setErrors] = useState({});
+  const [confirmCancelOpen, setConfirmCancelOpen] = useState(false);
 
-  const handleSubmit = (event) => {
-    event.preventDefault();
-    setErrors({});
+  const submit = () => {
+    const trimmedMeetingUrl = meetingUrl.trim();
+    const notesWithStamp = [notes.trim(), consentStamp].filter(Boolean).join(" ");
+    const payload = { notes: notesWithStamp || null };
+    // Durum yalnız değiştiyse gönderilir (aynı duruma "geçiş" gereksiz).
+    if (status !== appointment.status) payload.status = status;
+    if (trimmedMeetingUrl !== (appointment.meetingUrl ?? "")) {
+      payload.meeting_url = trimmedMeetingUrl || null;
+    }
+
     update.mutate(
-      {
-        id: appointment.id,
-        payload: {
-          status,
-          notes: notes.trim() ? notes.trim() : null,
-        },
-      },
+      { id: appointment.id, payload },
       {
         onSuccess: () => {
+          setConfirmCancelOpen(false);
           toast.add({ title: "Randevu güncellendi", type: "success" });
-          router.push("/appointments");
+          router.push(listPath);
         },
         onError: (error) => {
+          setConfirmCancelOpen(false);
           if (error instanceof ApiError && error.status === 401) {
             endSession();
             return;
@@ -82,6 +141,24 @@ function EditFormContent({ appointment }) {
         },
       }
     );
+  };
+
+  const handleSubmit = (event) => {
+    event.preventDefault();
+    setErrors({});
+    if (!isValidMeetingUrl(meetingUrl.trim())) {
+      setErrors({ meeting_url: MEETING_URL_ERROR });
+      return;
+    }
+    // P06-B15: İptal geri alınamaz; onay penceresi açılır.
+    if (
+      status === APPOINTMENT_STATUSES.CANCELLED &&
+      appointment.status !== APPOINTMENT_STATUSES.CANCELLED
+    ) {
+      setConfirmCancelOpen(true);
+      return;
+    }
+    submit();
   };
 
   return (
@@ -99,7 +176,10 @@ function EditFormContent({ appointment }) {
                   {appointment.serviceName ? ` · ${appointment.serviceName}` : ""}
                 </p>
               </div>
-              <AppointmentStatusBadge status={appointment.status} />
+              <AppointmentStatusBadge
+                label={appointmentStatusLabel(appointment)}
+                status={appointment.status}
+              />
             </div>
             <p className="mt-2 text-xs text-muted-foreground">
               {formatDateLabel(appointment.startAt)} ·{" "}
@@ -108,6 +188,10 @@ function EditFormContent({ appointment }) {
                 ? ` - ${formatTimeLabel(appointment.endAt)}`
                 : ""}
             </p>
+            <p className="mt-1 text-xs text-muted-foreground" data-testid="saat-salt-okunur">
+              Randevu saati bu ekrandan değiştirilemez. Saati değiştirmek için
+              randevuyu iptal edip yeni bir randevu oluşturun.
+            </p>
           </div>
 
           <div className="flex flex-col gap-1.5">
@@ -115,17 +199,58 @@ function EditFormContent({ appointment }) {
             <select
               id="status"
               className={selectClassName}
+              aria-describedby={helpText ? "status-help" : undefined}
+              aria-invalid={Boolean(errors.status)}
+              disabled={statusLocked}
               value={status}
               onChange={(event) => setStatus(event.target.value)}
             >
               {STATUS_OPTIONS.map((option) => (
-                <option key={option} value={option}>
+                <option
+                  disabled={!allowedStatuses.includes(option)}
+                  key={option}
+                  value={option}
+                >
                   {APPOINTMENT_STATUS_LABELS[option]}
                 </option>
               ))}
             </select>
+            {helpText && (
+              <p
+                className="text-xs text-muted-foreground"
+                data-testid="durum-aciklama"
+                id="status-help"
+              >
+                {helpText}
+              </p>
+            )}
             {errors.status && (
-              <p className="text-xs text-destructive">{errors.status}</p>
+              <p className="text-xs text-destructive" data-testid="durum-hatasi" role="alert">
+                {errors.status}
+              </p>
+            )}
+          </div>
+
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor="meeting_url">Görüşme linki (opsiyonel)</Label>
+            <Input
+              id="meeting_url"
+              type="url"
+              inputMode="url"
+              placeholder="https://meet.google.com/..."
+              aria-describedby="meeting_url-help"
+              aria-invalid={Boolean(errors.meeting_url)}
+              value={meetingUrl}
+              onChange={(event) => setMeetingUrl(event.target.value)}
+            />
+            <p className="text-xs text-muted-foreground" id="meeting_url-help">
+              Danışana onay ve hatırlatma bildirimlerinde gönderilir. Boş
+              bırakılırsa genel görüşme linki kullanılır.
+            </p>
+            {errors.meeting_url && (
+              <p className="text-xs text-destructive" role="alert">
+                {errors.meeting_url}
+              </p>
             )}
           </div>
 
@@ -148,7 +273,7 @@ function EditFormContent({ appointment }) {
               type="button"
               variant="outline"
               className="h-10"
-              render={<Link href="/appointments" />}
+              render={<Link href={listPath} />}
             >
               Vazgeç
             </Button>
@@ -161,6 +286,22 @@ function EditFormContent({ appointment }) {
           </div>
         </form>
       </CardContent>
+
+      <SiteConfirmModal
+        cancelLabel="Vazgeç"
+        confirmLabel="Randevuyu İptal Et"
+        danger
+        description={`${appointment.serviceName ? `${appointment.serviceName} · ` : ""}${formatDateLabel(appointment.startAt)} ${formatTimeLabel(appointment.startAt)} tarihli randevu iptal edilecek. Ödemesi beklenen sipariş iptal edilir, kullanılan paket hakkı iade edilir. Kayıt "İptal Edildi" durumunda kalır; bu işlem geri alınamaz.`}
+        icon={CalendarX2}
+        onConfirm={submit}
+        onOpenChange={(open) => {
+          if (!update.isPending) setConfirmCancelOpen(open);
+        }}
+        open={confirmCancelOpen}
+        pending={update.isPending}
+        pendingLabel="İptal ediliyor..."
+        title="Randevuyu iptal et"
+      />
     </Card>
   );
 }
@@ -179,7 +320,7 @@ export function AppointmentEditForm({ id }) {
     query.isError && query.error instanceof ApiError ? query.error : null;
 
   return (
-    <div className="mx-auto w-full max-w-lg flex-1 px-4 py-6">
+    <div className="w-full flex-1 px-4 py-6">
       <div className="mb-4">
         <h1 className="text-xl font-semibold tracking-tight">
           Randevuyu Düzenle

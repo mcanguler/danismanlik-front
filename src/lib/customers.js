@@ -1,4 +1,9 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  keepPreviousData,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 import { api, ApiError } from "./api";
 import { useAuthStore } from "./auth";
 
@@ -30,6 +35,7 @@ export function normalizeCustomer(item) {
     email: item.user?.email ?? item.email ?? "",
     addresses,
     addressesCount: addresses.length || item.addresses_count || 0,
+    is_active: item.is_active !== false,
   };
 }
 
@@ -59,8 +65,91 @@ export function useCustomersQuery(filters = {}, options = {}) {
   });
 }
 
-export function useCustomerQuery(id) {
+/**
+ * P11-B03: yönetici müşteri listesi; arama, durum ve sayfalama sunucuda.
+ * `{ items, meta: { currentPage, lastPage, perPage, total } }` döner.
+ */
+export function useCustomersPageQuery(params = {}, options = {}) {
   const token = useToken();
+
+  return useQuery({
+    queryKey: [...customersQueryKey, "page", params],
+    queryFn: async () => {
+      const payload = await api.customers(token, { per_page: 20, ...params });
+      const meta = payload?.meta ?? null;
+      const items = normalizeList(payload);
+      return {
+        items,
+        meta: {
+          currentPage: meta?.current_page ?? 1,
+          lastPage: meta?.last_page ?? 1,
+          perPage: meta?.per_page ?? items.length,
+          total: meta?.total ?? items.length,
+        },
+      };
+    },
+    enabled: options.enabled !== false && Boolean(token),
+    placeholderData: keepPreviousData,
+  });
+}
+
+export const customerDetailQueryKey = (id) => [
+  ...customersQueryKey,
+  "detail",
+  String(id),
+];
+
+export function normalizeCustomerDetail(payload) {
+  const data = payload?.data ?? payload ?? {};
+  if (!data || typeof data !== "object" || Array.isArray(data)) {
+    throw new ApiError("Beklenmeyen yanıt formatı");
+  }
+  const profile = normalizeCustomer({
+    ...data,
+    addresses: Array.isArray(data.addresses) ? data.addresses : [],
+  });
+  return {
+    ...data,
+    profile,
+    name: profile.name,
+    phone: profile.phone,
+    email: profile.email,
+    addresses: profile.addresses,
+    stats:
+      data.stats && typeof data.stats === "object"
+        ? {
+            // P11-B01: API alanları `*_count`; eski adlar yedek.
+            appointments: Number(data.stats.appointments_count ?? data.stats.appointments ?? 0),
+            orders: Number(data.stats.orders_count ?? data.stats.orders ?? 0),
+            payments: Number(data.stats.payments_count ?? data.stats.payments ?? 0),
+            service_packages: Number(
+              data.stats.service_packages_count ?? data.stats.service_packages ?? 0
+            ),
+          }
+        : null,
+    appointments: Array.isArray(data.appointments) ? data.appointments : [],
+    orders: Array.isArray(data.orders) ? data.orders : [],
+    payments: Array.isArray(data.payments) ? data.payments : [],
+    service_packages: Array.isArray(data.service_packages)
+      ? data.service_packages
+      : [],
+    courses: Array.isArray(data.courses) ? data.courses : [],
+  };
+}
+
+export function useCustomerDetailQuery(id, options = {}) {
+  const token = useToken();
+
+  return useQuery({
+    queryKey: customerDetailQueryKey(id),
+    queryFn: async () =>
+      normalizeCustomerDetail(await api.customerDetail(token, id)),
+    enabled: options.enabled !== false && Boolean(token && id),
+    retry: false,
+  });
+}
+
+export function useCustomerQuery(id) {  const token = useToken();
 
   return useQuery({
     queryKey: [...customersQueryKey, id],
@@ -78,6 +167,21 @@ export function useCreateCustomer() {
 
   return useMutation({
     mutationFn: (payload) => api.createCustomer(token, payload),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: customersQueryKey });
+    },
+  });
+}
+
+export function useCreateCustomerAddress() {
+  const queryClient = useQueryClient();
+  const token = useToken();
+
+  return useMutation({
+    mutationFn: async ({ customerId, payload }) => {
+      const response = await api.createCustomerAddress(token, customerId, payload);
+      return response?.data ?? response;
+    },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: customersQueryKey });
     },
@@ -102,6 +206,19 @@ export function useDeleteCustomer() {
 
   return useMutation({
     mutationFn: (id) => api.deleteCustomer(token, id),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: customersQueryKey });
+    },
+  });
+}
+/** Müşteriyi aktif/pasif yapar. Pasif müşteri giriş yapamaz. */
+export function useUpdateCustomerStatus() {
+  const queryClient = useQueryClient();
+  const token = useToken();
+
+  return useMutation({
+    mutationFn: ({ id, isActive }) =>
+      api.updateCustomerStatus(token, id, isActive),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: customersQueryKey });
     },
